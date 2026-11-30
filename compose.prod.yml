@@ -4,6 +4,7 @@ services:
       target: prod
     ports:
       - "127.0.0.1:8080:8080"
+    stop_grace_period: 15s
     restart: unless-stopped
 
   db:

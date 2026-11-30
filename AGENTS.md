@@ -21,3 +21,15 @@ Rules:
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
 - A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
+
+## Multi-repo & swarm boundaries
+
+- **Scope lock:** Only create or modify files within this repository (`gakkobit-api`). Never modify or create files in `../gakkobit-app` or the parent workspace root.
+- **Local graph sync:** Run `graphify update .` inside `gakkobit-api` after modifying code so the backend knowledge graph stays current.
+- **API contract handover:** Whenever creating or updating an endpoint, include a complete API contract summary in your final report so the frontend sub-agent (`gakkobit-app`) can consume it directly:
+  - **Endpoint & Method:** e.g., `POST /api/v1/lessons/progress`
+  - **Auth & Headers:** Required bearer token or custom headers
+  - **Request Payload / Query Params:** JSON structure with exact field names, types, and required/optional markers
+  - **Success Response (`200`/`201`):** Complete JSON example with exact field names and types
+  - **Error Responses (`400`/`401`/`404`/`500`):** Error payload format and HTTP status codes
+  - **Verification:** Confirmation that `go test` / build and `graphify update .` succeeded

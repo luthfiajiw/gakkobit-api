@@ -9,6 +9,7 @@ import (
 
 type Config struct {
 	Port                 string        `envconfig:"SERVER_PORT" default:":8000"`
+	ShutdownTimeout      time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"10s"`
 	DBSource             string        `envconfig:"DB_SOURCE" required:"true"`
 	JWTSecretKey         string        `envconfig:"JWT_SECRET_KEY" required:"true"`
 	JWTRefreshSecretKey  string        `envconfig:"JWT_REFRESH_SECRET_KEY" required:"true"`

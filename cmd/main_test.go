@@ -3,9 +3,16 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"nihon-no-hikari-api/internal/auth"
 	"nihon-no-hikari-api/internal/course"
@@ -173,5 +180,258 @@ func TestLegacyAdminContentRoutesAreRemoved(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 404 {
 		t.Fatalf("legacy lesson preview returned %d", res.StatusCode)
+	}
+}
+
+type pipeListener struct {
+	ch     chan net.Conn
+	closed chan struct{}
+	once   sync.Once
+}
+
+func newPipeListener() *pipeListener {
+	return &pipeListener{
+		ch:     make(chan net.Conn),
+		closed: make(chan struct{}),
+	}
+}
+
+func (l *pipeListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.ch:
+		return c, nil
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *pipeListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *pipeListener) Addr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 8080}
+}
+
+func (l *pipeListener) DialContext(ctx context.Context, _, _ string) (net.Conn, error) {
+	clientConn, serverConn := net.Pipe()
+	select {
+	case l.ch <- serverConn:
+		return clientConn, nil
+	case <-l.closed:
+		_ = clientConn.Close()
+		_ = serverConn.Close()
+		return nil, net.ErrClosed
+	case <-ctx.Done():
+		_ = clientConn.Close()
+		_ = serverConn.Close()
+		return nil, ctx.Err()
+	}
+}
+
+func TestRunServerGracefulShutdownOrderAndInFlightRequest(t *testing.T) {
+	app := fiber.New(fiber.Config{
+		ReadTimeout: 5 * time.Second,
+		IdleTimeout: 5 * time.Second,
+	})
+
+	reqStarted := make(chan struct{})
+	releaseReq := make(chan struct{})
+	app.Get("/slow", func(c fiber.Ctx) error {
+		close(reqStarted)
+		<-releaseReq
+		return c.SendString("done")
+	})
+
+	ln := newPipeListener()
+
+	var (
+		mu     sync.Mutex
+		events []string
+	)
+	record := func(event string) {
+		mu.Lock()
+		defer mu.Unlock()
+		events = append(events, event)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	runErrCh := make(chan error, 1)
+	go func() {
+		runErrCh <- runServer(ctx, serverLifecycle{
+			shutdownTimeout: 3 * time.Second,
+			start: func() error {
+				return app.Listener(ln, fiber.ListenConfig{DisableStartupMessage: true})
+			},
+			shutdown: func(sctx context.Context) error {
+				err := app.ShutdownWithContext(sctx)
+				record("http_shutdown")
+				return err
+			},
+			runWorker: func(wctx context.Context) {
+				<-wctx.Done()
+				record("worker_stopped")
+			},
+			closeDB: func() {
+				record("db_closed")
+			},
+		})
+	}()
+
+	type httpResult struct {
+		status int
+		body   string
+		err    error
+	}
+	respCh := make(chan httpResult, 1)
+	go func() {
+		client := &http.Client{
+			Timeout: 5 * time.Second,
+			Transport: &http.Transport{
+				DialContext: ln.DialContext,
+			},
+		}
+		res, err := client.Get("http://in-memory.test/slow")
+		if err != nil {
+			respCh <- httpResult{err: err}
+			return
+		}
+		defer res.Body.Close()
+		b, err := io.ReadAll(res.Body)
+		respCh <- httpResult{status: res.StatusCode, body: string(b), err: err}
+	}()
+
+	select {
+	case <-reqStarted:
+	case res := <-respCh:
+		t.Fatalf("request finished before handler started: status=%d body=%q err=%v", res.status, res.body, res.err)
+	case err := <-runErrCh:
+		t.Fatalf("runServer exited before request started: %v", err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for in-flight request to start")
+	}
+
+	// Trigger graceful shutdown while the HTTP request is still in-flight.
+	cancel()
+
+	// Allow the in-flight request to complete slightly after shutdown starts.
+	time.Sleep(50 * time.Millisecond)
+	close(releaseReq)
+
+	select {
+	case res := <-respCh:
+		if res.err != nil {
+			t.Fatalf("in-flight request failed: %v", res.err)
+		}
+		if res.status != http.StatusOK || res.body != "done" {
+			t.Fatalf("unexpected in-flight response: status=%d body=%q", res.status, res.body)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for in-flight HTTP response")
+	}
+
+	select {
+	case err := <-runErrCh:
+		if err != nil {
+			t.Fatalf("runServer returned unexpected error: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for runServer to finish")
+	}
+
+	wantOrder := []string{"http_shutdown", "worker_stopped", "db_closed"}
+	mu.Lock()
+	gotOrder := append([]string(nil), events...)
+	mu.Unlock()
+	if !reflect.DeepEqual(gotOrder, wantOrder) {
+		t.Fatalf("shutdown order = %v; want %v", gotOrder, wantOrder)
+	}
+}
+
+func TestRunServerShutdownTimeout(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	serverStopped := make(chan struct{})
+	workerRelease := make(chan struct{})
+	defer close(workerRelease)
+
+	var dbClosed bool
+	runErrCh := make(chan error, 1)
+	go func() {
+		runErrCh <- runServer(ctx, serverLifecycle{
+			shutdownTimeout: 50 * time.Millisecond,
+			start: func() error {
+				<-serverStopped
+				return nil
+			},
+			shutdown: func(context.Context) error {
+				close(serverStopped)
+				return nil
+			},
+			runWorker: func(context.Context) {
+				// Simulate a stuck worker that ignores context cancellation.
+				<-workerRelease
+			},
+			closeDB: func() {
+				dbClosed = true
+			},
+		})
+	}()
+
+	cancel()
+
+	select {
+	case err := <-runErrCh:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("expected context.DeadlineExceeded, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("runServer hung instead of respecting shutdown timeout")
+	}
+
+	if !dbClosed {
+		t.Fatal("expected closeDB to be called even on shutdown timeout")
+	}
+}
+
+func TestRunServerStartupErrorCleansUpResources(t *testing.T) {
+	wantErr := errors.New("address already in use")
+	var (
+		mu     sync.Mutex
+		events []string
+	)
+	record := func(event string) {
+		mu.Lock()
+		defer mu.Unlock()
+		events = append(events, event)
+	}
+
+	err := runServer(context.Background(), serverLifecycle{
+		shutdownTimeout: time.Second,
+		start: func() error {
+			return wantErr
+		},
+		runWorker: func(wctx context.Context) {
+			<-wctx.Done()
+			record("worker_stopped")
+		},
+		closeDB: func() {
+			record("db_closed")
+		},
+	})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("expected error %v, got %v", wantErr, err)
+	}
+
+	wantOrder := []string{"worker_stopped", "db_closed"}
+	mu.Lock()
+	gotOrder := append([]string(nil), events...)
+	mu.Unlock()
+	if !reflect.DeepEqual(gotOrder, wantOrder) {
+		t.Fatalf("cleanup order = %v; want %v", gotOrder, wantOrder)
 	}
 }
