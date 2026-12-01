@@ -35,15 +35,24 @@ func (a testAuth) InvalidateUser(uuid.UUID)    {}
 
 type serviceStub struct {
 	Service
-	unlinkErr error
-	passedID  uuid.UUID
-	passedReq UnlinkGoogleRequest
+	unlinkErr       error
+	passedID        uuid.UUID
+	passedReq       UnlinkGoogleRequest
+	prefsResult     UserPreferences
+	prefsErr        error
+	passedPrefsReq  UpdatePreferencesRequest
 }
 
 func (s *serviceStub) UnlinkGoogle(_ context.Context, userID uuid.UUID, req UnlinkGoogleRequest) error {
 	s.passedID = userID
 	s.passedReq = req
 	return s.unlinkErr
+}
+
+func (s *serviceStub) UpdatePreferences(_ context.Context, userID uuid.UUID, req UpdatePreferencesRequest) (UserPreferences, error) {
+	s.passedID = userID
+	s.passedPrefsReq = req
+	return s.prefsResult, s.prefsErr
 }
 
 func TestUnlinkGoogleHandler(t *testing.T) {
@@ -172,6 +181,75 @@ func TestUnlinkGoogleHandler(t *testing.T) {
 		}
 		if !body.Success || body.Message != "tautan akun Google berhasil diputuskan" {
 			t.Fatalf("unexpected response body: %+v", body)
+		}
+	})
+}
+
+func TestUpdatePreferencesHandler(t *testing.T) {
+	testUserID := uuid.New()
+
+	setupApp := func(svc Service) *fiber.App {
+		app := fiber.New()
+		h := NewHandler(nil, svc, testAuth{user: testUserID})
+		h.RegisterRoutes(app)
+		return app
+	}
+
+	t.Run("unauthorized returns 401", func(t *testing.T) {
+		app := setupApp(&serviceStub{})
+		req := httptest.NewRequest("PATCH", "/api/v1/user/preferences", bytes.NewBufferString(`{"daily_xp_goal":50}`))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != 401 {
+			t.Fatalf("status=%d; want 401", res.StatusCode)
+		}
+	})
+
+	t.Run("validation error returns 400", func(t *testing.T) {
+		app := setupApp(&serviceStub{prefsErr: ErrInvalidPreferences})
+		req := httptest.NewRequest("PATCH", "/api/v1/user/preferences", bytes.NewBufferString(`{"daily_xp_goal":99}`))
+		req.Header.Set("Authorization", "Bearer token")
+		req.Header.Set("Content-Type", "application/json")
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != 400 {
+			t.Fatalf("status=%d; want 400", res.StatusCode)
+		}
+	})
+
+	t.Run("success returns 200 with preferences payload", func(t *testing.T) {
+		stub := &serviceStub{
+			prefsResult: UserPreferences{
+				Timezone:             "Asia/Tokyo",
+				TimezoneManuallySet:  true,
+				DailyNewLimit:        15,
+				DailyXPGoal:          50,
+				EmailReminderEnabled: false,
+				EmailReminderHour:    21,
+			},
+		}
+		app := setupApp(stub)
+		req := httptest.NewRequest("PATCH", "/api/v1/user/preferences", bytes.NewBufferString(`{"timezone":"Asia/Tokyo","manual_timezone":true,"daily_new_limit":15,"daily_xp_goal":50,"email_reminder_enabled":false,"email_reminder_hour":21}`))
+		req.Header.Set("Authorization", "Bearer token")
+		req.Header.Set("Content-Type", "application/json")
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != 200 {
+			t.Fatalf("status=%d; want 200", res.StatusCode)
+		}
+		var out UpdatePreferencesResponse
+		if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		if !out.Success || out.Data.Timezone != "Asia/Tokyo" || !out.Data.TimezoneManuallySet || out.Data.DailyNewLimit != 15 || out.Data.DailyXPGoal != 50 || out.Data.EmailReminderEnabled || out.Data.EmailReminderHour != 21 {
+			t.Fatalf("unexpected response: %+v", out)
 		}
 	})
 }

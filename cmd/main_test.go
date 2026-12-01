@@ -271,9 +271,11 @@ func TestRunServerGracefulShutdownOrderAndInFlightRequest(t *testing.T) {
 				record("http_shutdown")
 				return err
 			},
-			runWorker: func(wctx context.Context) {
-				<-wctx.Done()
-				record("worker_stopped")
+			runWorkers: []func(context.Context){
+				func(wctx context.Context) {
+					<-wctx.Done()
+					record("worker_stopped")
+				},
 			},
 			closeDB: func() {
 				record("db_closed")
@@ -372,9 +374,11 @@ func TestRunServerShutdownTimeout(t *testing.T) {
 				close(serverStopped)
 				return nil
 			},
-			runWorker: func(context.Context) {
-				// Simulate a stuck worker that ignores context cancellation.
-				<-workerRelease
+			runWorkers: []func(context.Context){
+				func(context.Context) {
+					// Simulate a stuck worker that ignores context cancellation.
+					<-workerRelease
+				},
 			},
 			closeDB: func() {
 				dbClosed = true
@@ -415,9 +419,11 @@ func TestRunServerStartupErrorCleansUpResources(t *testing.T) {
 		start: func() error {
 			return wantErr
 		},
-		runWorker: func(wctx context.Context) {
-			<-wctx.Done()
-			record("worker_stopped")
+		runWorkers: []func(context.Context){
+			func(wctx context.Context) {
+				<-wctx.Done()
+				record("worker_stopped")
+			},
 		},
 		closeDB: func() {
 			record("db_closed")
@@ -433,5 +439,65 @@ func TestRunServerStartupErrorCleansUpResources(t *testing.T) {
 	mu.Unlock()
 	if !reflect.DeepEqual(gotOrder, wantOrder) {
 		t.Fatalf("cleanup order = %v; want %v", gotOrder, wantOrder)
+	}
+}
+
+func TestRunServerStopsMultipleWorkersBeforeClosingDB(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	serverStopped := make(chan struct{})
+	var (
+		mu             sync.Mutex
+		workersStopped int
+		dbClosedAfter  int
+	)
+
+	runErrCh := make(chan error, 1)
+	go func() {
+		runErrCh <- runServer(ctx, serverLifecycle{
+			shutdownTimeout: 2 * time.Second,
+			start: func() error {
+				<-serverStopped
+				return nil
+			},
+			shutdown: func(context.Context) error {
+				close(serverStopped)
+				return nil
+			},
+			runWorkers: []func(context.Context){
+				func(wctx context.Context) {
+					<-wctx.Done()
+					mu.Lock()
+					workersStopped++
+					mu.Unlock()
+				},
+				func(wctx context.Context) {
+					<-wctx.Done()
+					time.Sleep(20 * time.Millisecond)
+					mu.Lock()
+					workersStopped++
+					mu.Unlock()
+				},
+			},
+			closeDB: func() {
+				mu.Lock()
+				dbClosedAfter = workersStopped
+				mu.Unlock()
+			},
+		})
+	}()
+
+	cancel()
+	select {
+	case err := <-runErrCh:
+		if err != nil {
+			t.Fatalf("runServer() error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("runServer timed out")
+	}
+	if dbClosedAfter != 2 {
+		t.Fatalf("expected both workers stopped before closeDB, got %d", dbClosedAfter)
 	}
 }

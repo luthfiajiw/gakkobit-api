@@ -30,9 +30,12 @@ func (f GoogleVerifierFunc) Verify(ctx context.Context, idToken string) (string,
 	return f(ctx, idToken)
 }
 
+var ErrInvalidPreferences = errors.New("preferensi belajar tidak valid")
+
 type Service interface {
 	GetProfile(ctx context.Context, userID uuid.UUID, currentSessionID uuid.UUID) (ProfileData, error)
 	UpdateProfile(ctx context.Context, userID uuid.UUID, req UpdateProfileRequest) (User, error)
+	UpdatePreferences(ctx context.Context, userID uuid.UUID, req UpdatePreferencesRequest) (UserPreferences, error)
 	ChangePassword(ctx context.Context, userID uuid.UUID, req ChangePasswordRequest) error
 	RequestLinkGoogleCode(ctx context.Context, userID uuid.UUID) error
 	VerifyLinkGoogleCode(ctx context.Context, userID uuid.UUID, req VerifyLinkGoogleCodeRequest) (string, error)
@@ -71,6 +74,87 @@ func (s *service) UpdateProfile(ctx context.Context, userID uuid.UUID, req Updat
 	}
 
 	return s.repo.UpdateProfile(ctx, userID, trimmedName, req.AvatarURL)
+}
+
+func (s *service) UpdatePreferences(ctx context.Context, userID uuid.UUID, req UpdatePreferencesRequest) (UserPreferences, error) {
+	var validatedTZ *string
+	if req.Timezone != nil {
+		tz := strings.TrimSpace(*req.Timezone)
+		if tz == "" || tz == "Local" {
+			return UserPreferences{}, fmt.Errorf("%w: timezone tidak valid", ErrInvalidPreferences)
+		}
+		if _, err := time.LoadLocation(tz); err != nil {
+			return UserPreferences{}, fmt.Errorf("%w: timezone IANA tidak dikenali", ErrInvalidPreferences)
+		}
+		validatedTZ = &tz
+	}
+
+	if req.DailyNewLimit != nil {
+		if *req.DailyNewLimit < 5 || *req.DailyNewLimit > 30 {
+			return UserPreferences{}, fmt.Errorf("%w: batas kata baru harian harus antara 5 sampai 30", ErrInvalidPreferences)
+		}
+	}
+
+	if req.DailyXPGoal != nil {
+		switch *req.DailyXPGoal {
+		case 10, 20, 50, 100:
+		default:
+			return UserPreferences{}, fmt.Errorf("%w: target XP harian harus salah satu dari 10, 20, 50, atau 100", ErrInvalidPreferences)
+		}
+	}
+
+	if req.EmailReminderHour != nil {
+		if *req.EmailReminderHour < 0 || *req.EmailReminderHour > 23 {
+			return UserPreferences{}, fmt.Errorf("%w: jam pengingat email harus antara 0 sampai 23", ErrInvalidPreferences)
+		}
+	}
+
+	var updated UserPreferences
+	apply := func(repo Repository) error {
+		current, err := repo.GetPreferences(ctx, userID)
+		if err != nil {
+			return err
+		}
+
+		next := current
+		if validatedTZ != nil {
+			manual := req.ManualTimezone != nil && *req.ManualTimezone
+			if manual {
+				next.Timezone = *validatedTZ
+				next.TimezoneManuallySet = true
+			} else if !current.TimezoneManuallySet {
+				next.Timezone = *validatedTZ
+			}
+		}
+		if req.DailyNewLimit != nil {
+			next.DailyNewLimit = *req.DailyNewLimit
+		}
+		if req.DailyXPGoal != nil {
+			next.DailyXPGoal = *req.DailyXPGoal
+		}
+		if req.EmailReminderEnabled != nil {
+			next.EmailReminderEnabled = *req.EmailReminderEnabled
+		}
+		if req.EmailReminderHour != nil {
+			next.EmailReminderHour = *req.EmailReminderHour
+		}
+
+		updated, err = repo.UpdatePreferences(ctx, userID, next)
+		return err
+	}
+
+	if s.tx != nil {
+		if err := s.tx.Exec(ctx, func(tx pgx.Tx) error {
+			return apply(s.repo.UseTx(tx))
+		}); err != nil {
+			return UserPreferences{}, err
+		}
+		return updated, nil
+	}
+	if err := apply(s.repo); err != nil {
+		return UserPreferences{}, err
+	}
+	return updated, nil
 }
 
 func (s *service) ChangePassword(ctx context.Context, userID uuid.UUID, req ChangePasswordRequest) error {

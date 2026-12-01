@@ -208,18 +208,42 @@ func (r *dbRepository) Save(ctx context.Context, id uuid.UUID, in TopicInput, cr
 	if tag.RowsAffected() == 0 {
 		return FieldErrors{"level": "Level belum tersedia."}
 	}
-	if _, err := r.q.Exec(ctx, `DELETE FROM kotoba_vocabularies WHERE topic_id=$1`, id); err != nil {
-		return err
+	keptIDs := make([]uuid.UUID, 0, len(in.Vocabulary))
+	for _, w := range in.Vocabulary {
+		if w.ID != nil {
+			keptIDs = append(keptIDs, *w.ID)
+		}
+	}
+	if len(keptIDs) == 0 {
+		if _, err := r.q.Exec(ctx, `DELETE FROM kotoba_vocabularies WHERE topic_id=$1`, id); err != nil {
+			return err
+		}
+	} else {
+		if _, err := r.q.Exec(ctx, `DELETE FROM kotoba_vocabularies WHERE topic_id=$1 AND NOT (id = ANY($2::uuid[]))`, id, uuidStrings(keptIDs)); err != nil {
+			return err
+		}
+		if _, err := r.q.Exec(ctx, `WITH m AS (SELECT coalesce(max(order_index), 0) AS mx FROM kotoba_vocabularies WHERE topic_id=$1)
+			UPDATE kotoba_vocabularies SET order_index = order_index + m.mx + $2 FROM m WHERE topic_id=$1`, id, len(in.Vocabulary)); err != nil {
+			return err
+		}
 	}
 	for i, w := range in.Vocabulary {
-		wordID := uuid.New()
-		if w.ID != nil {
-			wordID = *w.ID
-		}
 		furigana, err := json.Marshal(w.Furigana)
 		if err != nil {
 			return err
 		}
+		if w.ID != nil {
+			_, err = r.q.Exec(ctx, `UPDATE kotoba_vocabularies
+				SET kanji=$3,hiragana=$4,furigana=$5,romaji=$6,translation=$7,
+				    example_japanese=$8,example_indonesian=$9,type=$10::kotoba_vocabulary_type,order_index=$11,audio_media_id=$12
+				WHERE id=$1 AND topic_id=$2`,
+				*w.ID, id, w.Kanji, w.Hiragana, string(furigana), w.Romaji, w.Translation, w.Example.Japanese, w.Example.Indonesian, string(w.Type), i+1, w.AudioMediaID)
+			if err != nil {
+				return dbError(err)
+			}
+			continue
+		}
+		wordID := uuid.New()
 		_, err = r.q.Exec(ctx, `INSERT INTO kotoba_vocabularies(id,topic_id,kanji,hiragana,furigana,romaji,translation,
             example_japanese,example_indonesian,type,order_index,audio_media_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::kotoba_vocabulary_type,$11,$12)`,
 			wordID, id, w.Kanji, w.Hiragana, string(furigana), w.Romaji, w.Translation, w.Example.Japanese, w.Example.Indonesian, string(w.Type), i+1, w.AudioMediaID)

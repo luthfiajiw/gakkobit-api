@@ -1,8 +1,13 @@
 package course
 
 import (
+	"nihon-no-hikari-api/internal/course/model"
+	"nihon-no-hikari-api/pkg/utils"
+
 	"github.com/gofiber/fiber/v3"
 )
+
+var _ utils.ErrorRes
 
 // pricingList godoc
 // @Summary Daftar paket harga publik
@@ -13,6 +18,7 @@ import (
 // @Failure 500 {object} utils.ErrorRes
 // @Router /pricing [get]
 func (h *Handler) pricingList(c fiber.Ctx) error {
+	var response model.PricingListResponse
 	response, err := h.service.PricingList(c.Context())
 	if err != nil {
 		return serverError(c, err)
@@ -32,6 +38,7 @@ func (h *Handler) pricingList(c fiber.Ctx) error {
 // @Router /pricing/{code} [get]
 func (h *Handler) pricingDetail(c fiber.Ctx) error {
 	code := c.Params("code")
+	var response model.PricingDetailResponse
 	response, err := h.service.PricingDetail(c.Context(), code)
 	if err != nil {
 		return serverError(c, err)

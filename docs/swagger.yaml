@@ -1,5 +1,91 @@
 basePath: /api/v1
 definitions:
+  internal_activity.HeatmapData:
+    properties:
+      days:
+        example: 365
+        type: integer
+      end_date:
+        example: "2026-11-30"
+        type: string
+      entries:
+        items:
+          $ref: '#/definitions/internal_activity.HeatmapEntry'
+        type: array
+      start_date:
+        example: "2025-12-01"
+        type: string
+    type: object
+  internal_activity.HeatmapEntry:
+    properties:
+      date:
+        example: "2026-11-28"
+        type: string
+      event_count:
+        example: 4
+        type: integer
+      frozen:
+        example: false
+        type: boolean
+      has_backfill:
+        example: false
+        type: boolean
+      xp:
+        example: 30
+        type: integer
+    type: object
+  internal_activity.HeatmapResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_activity.HeatmapData'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_activity.TodayResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_activity.TodaySummary'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_activity.TodaySummary:
+    properties:
+      active_today:
+        example: true
+        type: boolean
+      current_streak:
+        example: 7
+        type: integer
+      daily_xp_goal:
+        example: 20
+        type: integer
+      freezes_available:
+        example: 1
+        type: integer
+      goal_met:
+        example: true
+        type: boolean
+      local_day:
+        example: "2026-11-30"
+        type: string
+      longest_streak:
+        example: 14
+        type: integer
+      max_freezes:
+        example: 2
+        type: integer
+      next_freeze_in_days:
+        example: 7
+        type: integer
+      streak_at_risk:
+        example: false
+        type: boolean
+      xp_today:
+        example: 25
+        type: integer
+    type: object
   internal_auth.AuthSession:
     properties:
       access_token:
@@ -150,6 +236,8 @@ definitions:
         items:
           type: object
         type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
       success:
         example: true
         type: boolean
@@ -253,11 +341,42 @@ definitions:
         type: string
       order_index:
         type: integer
+      points:
+        items:
+          type: string
+        type: array
       price:
         example: 149000
         type: integer
+      tag:
+        example: Favorit Pemula
+        type: string
       updated_at:
         format: date-time
+        type: string
+    type: object
+  internal_course.LevelInput:
+    properties:
+      code:
+        example: N5
+        type: string
+      description:
+        type: string
+      name:
+        example: JLPT N5
+        type: string
+      order_index:
+        example: 0
+        type: integer
+      points:
+        items:
+          type: string
+        type: array
+      price:
+        example: 149000
+        type: integer
+      tag:
+        example: Favorit Pemula
         type: string
     type: object
   internal_course.LevelResponse:
@@ -274,6 +393,8 @@ definitions:
         items:
           $ref: '#/definitions/internal_course.Level'
         type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
       success:
         example: true
         type: boolean
@@ -290,6 +411,122 @@ definitions:
       success:
         example: true
         type: boolean
+    type: object
+  internal_course.PricingDetail:
+    properties:
+      code:
+        example: N5
+        type: string
+      description:
+        type: string
+      id:
+        format: uuid
+        type: string
+      modules:
+        items:
+          $ref: '#/definitions/internal_course.PricingModule'
+        type: array
+      name:
+        example: JLPT N5
+        type: string
+      order_index:
+        type: integer
+      points:
+        items:
+          type: string
+        type: array
+      price:
+        example: 49000
+        type: integer
+      tag:
+        example: Favorit Pemula
+        type: string
+      total_lessons:
+        type: integer
+      total_modules:
+        type: integer
+    type: object
+  internal_course.PricingDetailResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_course.PricingDetail'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_course.PricingLesson:
+    properties:
+      id:
+        format: uuid
+        type: string
+      order_index:
+        type: integer
+      slug:
+        example: pengenalan-huruf-hiragana
+        type: string
+      title:
+        example: Pengenalan Huruf Hiragana & Aturan Penulisan
+        type: string
+    type: object
+  internal_course.PricingListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_course.PricingPlan'
+        type: array
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_course.PricingModule:
+    properties:
+      description:
+        type: string
+      estimated_minutes:
+        type: integer
+      id:
+        format: uuid
+        type: string
+      lesson_count:
+        type: integer
+      lessons:
+        items:
+          $ref: '#/definitions/internal_course.PricingLesson'
+        type: array
+      order_index:
+        type: integer
+      slug:
+        example: fondasi-aksara-jepang
+        type: string
+      title:
+        example: Fondasi Aksara Jepang
+        type: string
+    type: object
+  internal_course.PricingPlan:
+    properties:
+      code:
+        example: N5
+        type: string
+      description:
+        type: string
+      id:
+        format: uuid
+        type: string
+      name:
+        example: JLPT N5
+        type: string
+      order_index:
+        type: integer
+      points:
+        items:
+          type: string
+        type: array
+      price:
+        example: 49000
+        type: integer
+      tag:
+        example: Favorit Pemula
+        type: string
     type: object
   internal_course.PublishResponse:
     properties:
@@ -378,6 +615,7 @@ definitions:
       url:
         type: string
       url_expires_at:
+        description: 'Deprecated: always omitted for public bucket URLs.'
         type: string
     type: object
   internal_kotoba.MediaResponse:
@@ -415,6 +653,7 @@ definitions:
       level:
         type: string
       media_urls_expires_at:
+        description: 'Deprecated: always omitted for public bucket URLs.'
         type: string
       order_index:
         type: integer
@@ -482,6 +721,8 @@ definitions:
         items:
           $ref: '#/definitions/internal_kotoba.Topic'
         type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
       success:
         type: boolean
     type: object
@@ -581,6 +822,21 @@ definitions:
     - TypeCounter
     - TypeDayDateMonth
     - TypeOther
+  internal_notification.UnsubscribeRequest:
+    properties:
+      token:
+        example: eyJ...
+        type: string
+    type: object
+  internal_notification.UnsubscribeResponse:
+    properties:
+      message:
+        example: Pengingat email harian berhasil dinonaktifkan.
+        type: string
+      success:
+        example: true
+        type: boolean
+    type: object
   internal_question.AbandonAttemptResponse:
     properties:
       message:
@@ -675,6 +931,8 @@ definitions:
         items:
           type: object
         type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
       success:
         example: true
         type: boolean
@@ -1097,6 +1355,8 @@ definitions:
         items:
           $ref: '#/definitions/internal_question.StrokeTemplate'
         type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
       success:
         example: true
         type: boolean
@@ -1140,6 +1400,246 @@ definitions:
       message:
         type: string
       success:
+        type: boolean
+    type: object
+  internal_srs.Accuracy30d:
+    properties:
+      accuracy_percent:
+        example: 87.5
+        type: number
+      correct_reviews:
+        example: 105
+        type: integer
+      total_reviews:
+        example: 120
+        type: integer
+    type: object
+  internal_srs.Example:
+    properties:
+      indonesian:
+        type: string
+      japanese:
+        type: string
+    type: object
+  internal_srs.Furigana:
+    properties:
+      reading:
+        type: string
+      text:
+        type: string
+    type: object
+  internal_srs.IntervalPreview:
+    properties:
+      label:
+        example: 10 mnt
+        type: string
+      seconds:
+        example: 600
+        type: integer
+    type: object
+  internal_srs.LevelMastery:
+    properties:
+      enrolled_vocab:
+        example: 45
+        type: integer
+      learning_vocab:
+        example: 20
+        type: integer
+      level_code:
+        example: N5
+        type: string
+      mastered_vocab:
+        example: 15
+        type: integer
+      total_vocab:
+        example: 120
+        type: integer
+    type: object
+  internal_srs.PreviewIntervals:
+    properties:
+      again:
+        $ref: '#/definitions/internal_srs.IntervalPreview'
+      easy:
+        $ref: '#/definitions/internal_srs.IntervalPreview'
+      good:
+        $ref: '#/definitions/internal_srs.IntervalPreview'
+      hard:
+        $ref: '#/definitions/internal_srs.IntervalPreview'
+    type: object
+  internal_srs.SessionCard:
+    properties:
+      audio_url:
+        type: string
+      due_at:
+        type: string
+      example:
+        $ref: '#/definitions/internal_srs.Example'
+      furigana:
+        items:
+          $ref: '#/definitions/internal_srs.Furigana'
+        type: array
+      hiragana:
+        type: string
+      is_new:
+        type: boolean
+      kanji:
+        type: string
+      level:
+        type: string
+      preview_intervals:
+        $ref: '#/definitions/internal_srs.PreviewIntervals'
+      romaji:
+        type: string
+      state:
+        type: integer
+      topic_id:
+        type: string
+      topic_title:
+        type: string
+      translation:
+        type: string
+      type:
+        type: string
+      vocabulary_id:
+        type: string
+    type: object
+  internal_srs.SessionData:
+    properties:
+      cards:
+        items:
+          $ref: '#/definitions/internal_srs.SessionCard'
+        type: array
+      due_remaining:
+        type: integer
+      new_remaining:
+        type: integer
+      session_total:
+        type: integer
+    type: object
+  internal_srs.SessionResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_srs.SessionData'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_srs.StatsData:
+    properties:
+      accuracy_30d:
+        $ref: '#/definitions/internal_srs.Accuracy30d'
+      mastery_by_level:
+        items:
+          $ref: '#/definitions/internal_srs.LevelMastery'
+        type: array
+    type: object
+  internal_srs.StatsResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_srs.StatsData'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_srs.SubmitReviewData:
+    properties:
+      current_streak:
+        type: integer
+      daily_xp_goal:
+        type: integer
+      difficulty:
+        type: number
+      next_due_at:
+        type: string
+      rating:
+        type: integer
+      requeue_in_session:
+        type: boolean
+      scheduled_days:
+        type: integer
+      stability:
+        type: number
+      state:
+        type: integer
+      today_xp:
+        type: integer
+      vocabulary_id:
+        type: string
+      xp_awarded:
+        type: integer
+    type: object
+  internal_srs.SubmitReviewRequest:
+    properties:
+      duration_ms:
+        example: 2400
+        type: integer
+      idempotency_key:
+        example: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+        type: string
+      rating:
+        example: 3
+        type: integer
+      vocabulary_id:
+        type: string
+    type: object
+  internal_srs.SubmitReviewResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_srs.SubmitReviewData'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_srs.Summary:
+    properties:
+      daily_new_limit:
+        type: integer
+      due_count:
+        type: integer
+      enrolled_topics_count:
+        type: integer
+      new_available_count:
+        type: integer
+      new_introduced_today:
+        type: integer
+      total_cards:
+        type: integer
+    type: object
+  internal_srs.SummaryResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_srs.Summary'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_srs.TopicEnrollmentStatus:
+    properties:
+      due_cards:
+        type: integer
+      enrolled:
+        type: boolean
+      enrolled_at:
+        type: string
+      learning_cards:
+        type: integer
+      mastered_cards:
+        type: integer
+      new_cards:
+        type: integer
+      review_cards:
+        type: integer
+      topic_id:
+        type: string
+      total_cards:
+        type: integer
+    type: object
+  internal_srs.TopicStatusResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_srs.TopicEnrollmentStatus'
+      success:
+        example: true
         type: boolean
     type: object
   internal_user.ChangePasswordRequest:
@@ -1191,6 +1691,8 @@ definitions:
         items:
           $ref: '#/definitions/internal_user.Summary'
         type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
       success:
         example: true
         type: boolean
@@ -1199,10 +1701,18 @@ definitions:
     properties:
       avatar_url:
         type: string
+      daily_new_limit:
+        type: integer
+      daily_xp_goal:
+        type: integer
       display_name:
         type: string
       email:
         type: string
+      email_reminder_enabled:
+        type: boolean
+      email_reminder_hour:
+        type: integer
       google_email:
         type: string
       google_linked:
@@ -1217,6 +1727,10 @@ definitions:
         items:
           $ref: '#/definitions/internal_user.ProfileSessionSummary'
         type: array
+      timezone:
+        type: string
+      timezone_manually_set:
+        type: boolean
     type: object
   internal_user.ProfileResponse:
     properties:
@@ -1267,6 +1781,35 @@ definitions:
     required:
     - current_password
     type: object
+  internal_user.UpdatePreferencesRequest:
+    properties:
+      daily_new_limit:
+        example: 15
+        type: integer
+      daily_xp_goal:
+        example: 50
+        type: integer
+      email_reminder_enabled:
+        example: true
+        type: boolean
+      email_reminder_hour:
+        example: 19
+        type: integer
+      manual_timezone:
+        example: true
+        type: boolean
+      timezone:
+        example: Asia/Jakarta
+        type: string
+    type: object
+  internal_user.UpdatePreferencesResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_user.UserPreferences'
+      success:
+        example: true
+        type: boolean
+    type: object
   internal_user.UpdateProfileRequest:
     properties:
       avatar_url:
@@ -1300,6 +1843,27 @@ definitions:
         type: string
       role:
         $ref: '#/definitions/internal_user.Role'
+    type: object
+  internal_user.UserPreferences:
+    properties:
+      daily_new_limit:
+        example: 10
+        type: integer
+      daily_xp_goal:
+        example: 20
+        type: integer
+      email_reminder_enabled:
+        example: true
+        type: boolean
+      email_reminder_hour:
+        example: 19
+        type: integer
+      timezone:
+        example: Asia/Jakarta
+        type: string
+      timezone_manually_set:
+        example: false
+        type: boolean
     type: object
   internal_user.VerifyLinkGoogleCodeData:
     properties:
@@ -1422,6 +1986,10 @@ definitions:
         type: string
       lesson_id:
         type: string
+      module_id:
+        type: string
+      module_status:
+        $ref: '#/definitions/nihon-no-hikari-api_internal_course_model.Status'
       status:
         $ref: '#/definitions/nihon-no-hikari-api_internal_course_model.Status'
       updated_at:
@@ -1627,6 +2195,21 @@ definitions:
       success:
         type: boolean
     type: object
+  nihon-no-hikari-api_pkg_utils.PaginationMeta:
+    properties:
+      limit:
+        example: 10
+        type: integer
+      page:
+        example: 1
+        type: integer
+      total:
+        example: 42
+        type: integer
+      total_pages:
+        example: 5
+        type: integer
+    type: object
   nihon-no-hikari-api_pkg_utils.SuccessRes:
     properties:
       message:
@@ -1640,6 +2223,75 @@ info:
   title: Nihon no Hikari API
   version: "1.0"
 paths:
+  /activity/heatmap:
+    get:
+      description: Mengambil data heatmap aktivitas dan hari streak freeze dalam rentang
+        N hari terakhir (default 365, rentang 1..365), setelah evaluasi lazy streak/freeze.
+      parameters:
+      - default: 365
+        description: Jumlah hari ke belakang (1-365, default 365)
+        in: query
+        maximum: 365
+        minimum: 1
+        name: days
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_activity.HeatmapResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Heatmap aktivitas harian pengguna
+      tags:
+      - Activity
+  /activity/today:
+    get:
+      description: Mengambil ringkasan XP hari ini, target XP harian, streak saat
+        ini, rekor streak, dan status streak freeze sesuai timezone pengguna dengan
+        rollover pukul 04:00 lokal.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_activity.TodayResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Ringkasan aktivitas harian pengguna
+      tags:
+      - Activity
   /admin/catalog:
     get:
       description: Memerlukan role Admin. Mengambil konten termasuk draft dan arsip.
@@ -1993,8 +2645,8 @@ paths:
       consumes:
       - multipart/form-data
       description: Satu file per permintaan. PNG/JPG maksimal 2 MiB; MP3 maksimal
-        1 MiB. Preview memakai signed URL selama 15 menit. File yang tidak dipasang
-        ke topik dibersihkan setelah 24 jam.
+        1 MiB. Mengembalikan public URL objek. File yang tidak dipasang ke topik dibersihkan
+        setelah 24 jam.
       parameters:
       - description: Jenis media
         enum:
@@ -2046,7 +2698,7 @@ paths:
             $ref: '#/definitions/internal_kotoba.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Upload cover atau audio ke Supabase private
+      summary: Upload cover atau audio ke Supabase Storage
       tags:
       - Kotoba Admin
   /admin/kotoba/topics:
@@ -2719,7 +3371,138 @@ paths:
       summary: Daftar level untuk admin
       tags:
       - Admin
+    post:
+      consumes:
+      - application/json
+      description: Memerlukan role Admin. Membuat level baru beserta daftar poin kartu
+        harga.
+      parameters:
+      - description: Data level
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_course.LevelInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_course.LevelResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Buat level baru
+      tags:
+      - Admin
   /admin/levels/{id}:
+    delete:
+      description: Memerlukan role Admin. Menghapus level jika tidak digunakan oleh
+        kursus.
+      parameters:
+      - description: UUID level
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_course.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Hapus level
+      tags:
+      - Admin
+    get:
+      description: Memerlukan role Admin. Mengambil detail level berdasarkan ID.
+      parameters:
+      - description: UUID level
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_course.LevelResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Detail level untuk admin
+      tags:
+      - Admin
     patch:
       consumes:
       - application/json
@@ -3233,9 +4016,9 @@ paths:
       - Question Admin
   /admin/question-sets/{id}:
     delete:
-      description: Memerlukan role Admin. Menghapus resource jika tidak memiliki riwayat
-        atau relasi yang menghalangi penghapusan; jika ada, mengarsipkan dan menonaktifkan
-        publikasi. Draft dihapus. Respons archived menunjukkan apakah resource diarsipkan.
+      description: Memerlukan role Admin. Menghapus resource beserta draft-nya jika
+        tidak memiliki riwayat atau relasi dengan tabel lain; mengembalikan 409 jika
+        sudah memiliki relasi.
       parameters:
       - description: UUID resource
         format: uuid
@@ -3266,13 +4049,17 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
       security:
       - BearerAuth: []
-      summary: Hapus atau arsipkan konten admin
+      summary: Hapus question set admin
       tags:
       - Admin Content
     get:
@@ -4338,6 +5125,113 @@ paths:
       summary: Daftar level publik
       tags:
       - Courses
+  /notifications/unsubscribe:
+    get:
+      description: Endpoint publik untuk menonaktifkan pengingat email harian menggunakan
+        token HMAC bertanda tangan dari tautan email.
+      parameters:
+      - description: Token HMAC berhenti berlangganan
+        in: query
+        name: token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_notification.UnsubscribeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      summary: Berhenti berlangganan pengingat email (GET)
+      tags:
+      - Notifications
+    post:
+      consumes:
+      - application/json
+      description: 'Endpoint publik untuk menonaktifkan pengingat email harian melalui
+        query parameter ?token=... (RFC 8058) atau body JSON { "token": "..." }.'
+      parameters:
+      - description: Token HMAC berhenti berlangganan (RFC 8058)
+        in: query
+        name: token
+        type: string
+      - description: Token HMAC dalam body JSON
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/internal_notification.UnsubscribeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_notification.UnsubscribeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      summary: Berhenti berlangganan pengingat email (POST / RFC 8058 One-Click)
+      tags:
+      - Notifications
+  /pricing:
+    get:
+      description: Mengambil daftar level/paket belajar untuk halaman harga/landing
+        page publik tanpa autentikasi.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_course.PricingListResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      summary: Daftar paket harga publik
+      tags:
+      - Pricing
+  /pricing/{code}:
+    get:
+      description: Mengambil detail paket belajar beserta daftar modul yang tersedia
+        untuk level tersebut tanpa autentikasi.
+      parameters:
+      - description: Kode level (misal N5)
+        in: path
+        name: code
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_course.PricingDetailResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      summary: Detail paket harga dan modul
+      tags:
+      - Pricing
   /question-sets:
     get:
       description: Mengambil seluruh question set untuk sebuah lesson.
@@ -4553,6 +5447,249 @@ paths:
       summary: Kirim jawaban attempt
       tags:
       - Questions
+  /srs/reviews:
+    post:
+      consumes:
+      - application/json
+      description: Menjadwalkan ulang kartu dengan FSRS (desired retention 0.9), mencatat
+        review log secara idempoten, dan memperbarui XP/streak harian.
+      parameters:
+      - description: Data rating review kartu
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_srs.SubmitReviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_srs.SubmitReviewResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Kirim hasil review satu kartu SRS
+      tags:
+      - SRS
+  /srs/session:
+    get:
+      description: Mengambil maksimal 50 kartu jatuh tempo ditambah kata baru sesuai
+        sisa batas harian, lengkap dengan preview interval FSRS dan URL audio.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_srs.SessionResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Ambil batch sesi review SRS
+      tags:
+      - SRS
+  /srs/stats:
+    get:
+      description: Mengambil progres penguasaan kosakata aktif per level JLPT (N5-N1,
+        dikuasai jika state=Review dan stability>=21 hari) serta akurasi review 30
+        hari terakhir.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_srs.StatsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Statistik penguasaan JLPT dan akurasi review 30 hari
+      tags:
+      - SRS
+  /srs/summary:
+    get:
+      description: Mengambil jumlah kartu jatuh tempo, kuota kata baru tersisa, topik
+        terdaftar, dan total kartu SRS aktif pengguna.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_srs.SummaryResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Ringkasan antrean SRS hari ini
+      tags:
+      - SRS
+  /srs/topics/{id}:
+    delete:
+      description: Menghapus seluruh kartu dan pendaftaran SRS pengguna pada topik
+        tertentu tanpa menghapus riwayat log review.
+      parameters:
+      - description: UUID topik Kotoba
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.SuccessRes'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Reset progres SRS sebuah topik Kotoba
+      tags:
+      - SRS
+  /srs/topics/{id}/enroll:
+    post:
+      description: Mendaftarkan seluruh kosakata dari topik Kotoba aktif & terlihat
+        ke antrean SRS pengguna secara idempoten.
+      parameters:
+      - description: UUID topik Kotoba
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_srs.TopicStatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Daftarkan topik Kotoba ke SRS
+      tags:
+      - SRS
+  /srs/topics/{id}/status:
+    get:
+      description: Mengambil status pendaftaran SRS dan rincian kartu (baru, belajar,
+        review, dikuasai, jatuh tempo) untuk topik tertentu.
+      parameters:
+      - description: UUID topik Kotoba
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_srs.TopicStatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Status pendaftaran SRS sebuah topik Kotoba
+      tags:
+      - SRS
   /user/link-google:
     post:
       consumes:
@@ -4694,6 +5831,48 @@ paths:
       security:
       - BearerAuth: []
       summary: Ubah atau atur kata sandi
+      tags:
+      - User Profile
+  /user/preferences:
+    patch:
+      consumes:
+      - application/json
+      description: Mengubah timezone IANA, batas kata baru SRS harian (5-30), target
+        XP harian (10/20/50/100), dan/atau pengaturan pengingat email harian (aktif/nonaktif,
+        jam 0-23).
+      parameters:
+      - description: Data pembaruan preferensi belajar
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_user.UpdatePreferencesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_user.UpdatePreferencesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Perbarui preferensi belajar pengguna
       tags:
       - User Profile
   /user/profile:

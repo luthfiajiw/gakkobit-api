@@ -20,6 +20,8 @@ type Repository interface {
 	CreateOAuth(ctx context.Context, params OAuthUserParams) (User, error)
 	GetProfile(ctx context.Context, userID uuid.UUID, currentSessionID uuid.UUID) (ProfileData, error)
 	UpdateProfile(ctx context.Context, userID uuid.UUID, displayName string, avatarURL *string) (User, error)
+	GetPreferences(ctx context.Context, userID uuid.UUID) (UserPreferences, error)
+	UpdatePreferences(ctx context.Context, userID uuid.UUID, prefs UserPreferences) (UserPreferences, error)
 	UpdatePassword(ctx context.Context, userID uuid.UUID, passwordHash string) error
 	HasIdentity(ctx context.Context, userID uuid.UUID, provider string) (bool, error)
 	FindIdentityUserID(ctx context.Context, provider string, sub string) (uuid.UUID, error)
@@ -132,7 +134,9 @@ func (r *dbRepository) GetProfile(ctx context.Context, userID uuid.UUID, current
 	var passwordHash *string
 
 	userQuery := `
-		SELECT id, email, display_name, avatar_url, role, password_hash
+		SELECT id, email, display_name, avatar_url, role, password_hash,
+		       timezone, timezone_manually_set, daily_new_limit, daily_xp_goal,
+		       email_reminder_enabled, email_reminder_hour
 		FROM users
 		WHERE id = $1
 	`
@@ -143,6 +147,12 @@ func (r *dbRepository) GetProfile(ctx context.Context, userID uuid.UUID, current
 		&profile.AvatarURL,
 		&profile.Role,
 		&passwordHash,
+		&profile.Timezone,
+		&profile.TimezoneManuallySet,
+		&profile.DailyNewLimit,
+		&profile.DailyXPGoal,
+		&profile.EmailReminderEnabled,
+		&profile.EmailReminderHour,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -218,6 +228,63 @@ func (r *dbRepository) UpdateProfile(ctx context.Context, userID uuid.UUID, disp
 		return User{}, err
 	}
 	return user, nil
+}
+
+// GetPreferences implements [Repository].
+func (r *dbRepository) GetPreferences(ctx context.Context, userID uuid.UUID) (UserPreferences, error) {
+	var prefs UserPreferences
+	err := r.q.QueryRow(ctx, `
+		SELECT timezone, timezone_manually_set, daily_new_limit, daily_xp_goal,
+		       email_reminder_enabled, email_reminder_hour
+		FROM users
+		WHERE id = $1
+	`, userID).Scan(
+		&prefs.Timezone,
+		&prefs.TimezoneManuallySet,
+		&prefs.DailyNewLimit,
+		&prefs.DailyXPGoal,
+		&prefs.EmailReminderEnabled,
+		&prefs.EmailReminderHour,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return UserPreferences{}, utils.ErrUserNotFound
+		}
+		return UserPreferences{}, err
+	}
+	return prefs, nil
+}
+
+// UpdatePreferences implements [Repository].
+func (r *dbRepository) UpdatePreferences(ctx context.Context, userID uuid.UUID, prefs UserPreferences) (UserPreferences, error) {
+	var updated UserPreferences
+	err := r.q.QueryRow(ctx, `
+		UPDATE users
+		SET timezone = $2,
+		    timezone_manually_set = $3,
+		    daily_new_limit = $4,
+		    daily_xp_goal = $5,
+		    email_reminder_enabled = $6,
+		    email_reminder_hour = $7,
+		    updated_at = NOW()
+		WHERE id = $1
+		RETURNING timezone, timezone_manually_set, daily_new_limit, daily_xp_goal,
+		          email_reminder_enabled, email_reminder_hour
+	`, userID, prefs.Timezone, prefs.TimezoneManuallySet, prefs.DailyNewLimit, prefs.DailyXPGoal, prefs.EmailReminderEnabled, prefs.EmailReminderHour).Scan(
+		&updated.Timezone,
+		&updated.TimezoneManuallySet,
+		&updated.DailyNewLimit,
+		&updated.DailyXPGoal,
+		&updated.EmailReminderEnabled,
+		&updated.EmailReminderHour,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return UserPreferences{}, utils.ErrUserNotFound
+		}
+		return UserPreferences{}, err
+	}
+	return updated, nil
 }
 
 // UpdatePassword implements [Repository].

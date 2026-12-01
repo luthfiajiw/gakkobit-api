@@ -3,7 +3,9 @@ package course
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
+	"nihon-no-hikari-api/internal/activity"
 	"nihon-no-hikari-api/internal/course/model"
 	"nihon-no-hikari-api/internal/question"
 	"nihon-no-hikari-api/pkg/db"
@@ -31,6 +33,19 @@ func (s *service) UpsertLessonProgress(ctx context.Context, lessonID, userID uui
 	progress, err := s.repository.UpsertLessonProgress(ctx, lessonID, userID, req)
 	if err != nil {
 		return nil, err
+	}
+
+	if s.activityRecorder != nil && progress.Status == model.StatusCompleted {
+		refID := lessonID
+		if _, recErr := s.activityRecorder.Record(ctx, activity.RecordInput{
+			UserID:          userID,
+			Kind:            activity.KindLessonComplete,
+			RefID:           &refID,
+			XP:              activity.XPLessonComplete,
+			DedupByLocalDay: true,
+		}); recErr != nil {
+			slog.Error("failed to record lesson completion activity", "user_id", userID, "lesson_id", lessonID, "error", recErr)
+		}
 	}
 
 	return &model.LessonProgressResponse{
@@ -105,10 +120,20 @@ type service struct {
 	tx                 db.WithTx
 	repository         Repository
 	questionRepository QuestionReader
+	activityRecorder   activity.Recorder
 }
 
-func NewService(tx db.WithTx, repository Repository, questionRepository QuestionReader) Service {
-	return &service{tx: tx, repository: repository, questionRepository: questionRepository}
+func NewService(tx db.WithTx, repository Repository, questionRepository QuestionReader, recorders ...activity.Recorder) Service {
+	var recorder activity.Recorder
+	if len(recorders) > 0 {
+		recorder = recorders[0]
+	}
+	return &service{
+		tx:                 tx,
+		repository:         repository,
+		questionRepository: questionRepository,
+		activityRecorder:   recorder,
+	}
 }
 
 func (s *service) GetList(ctx context.Context) (*model.ListCourseResponse, error) {

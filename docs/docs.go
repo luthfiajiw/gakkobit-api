@@ -15,6 +15,109 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
+        "/activity/heatmap": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengambil data heatmap aktivitas dan hari streak freeze dalam rentang N hari terakhir (default 365, rentang 1..365), setelah evaluasi lazy streak/freeze.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Activity"
+                ],
+                "summary": "Heatmap aktivitas harian pengguna",
+                "parameters": [
+                    {
+                        "maximum": 365,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 365,
+                        "description": "Jumlah hari ke belakang (1-365, default 365)",
+                        "name": "days",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_activity.HeatmapResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/activity/today": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengambil ringkasan XP hari ini, target XP harian, streak saat ini, rekor streak, dan status streak freeze sesuai timezone pengguna dengan rollover pukul 04:00 lokal.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Activity"
+                ],
+                "summary": "Ringkasan aktivitas harian pengguna",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_activity.TodayResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/catalog": {
             "get": {
                 "security": [
@@ -541,7 +644,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Satu file per permintaan. PNG/JPG maksimal 2 MiB; MP3 maksimal 1 MiB. Preview memakai signed URL selama 15 menit. File yang tidak dipasang ke topik dibersihkan setelah 24 jam.",
+                "description": "Satu file per permintaan. PNG/JPG maksimal 2 MiB; MP3 maksimal 1 MiB. Mengembalikan public URL objek. File yang tidak dipasang ke topik dibersihkan setelah 24 jam.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -551,7 +654,7 @@ const docTemplate = `{
                 "tags": [
                     "Kotoba Admin"
                 ],
-                "summary": "Upload cover atau audio ke Supabase private",
+                "summary": "Upload cover atau audio ke Supabase Storage",
                 "parameters": [
                     {
                         "enum": [
@@ -1625,9 +1728,208 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Memerlukan role Admin. Membuat level baru beserta daftar poin kartu harga.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Buat level baru",
+                "parameters": [
+                    {
+                        "description": "Data level",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_course.LevelInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/internal_course.LevelResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
             }
         },
         "/admin/levels/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Memerlukan role Admin. Mengambil detail level berdasarkan ID.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Detail level untuk admin",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID level",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_course.LevelResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Memerlukan role Admin. Menghapus level jika tidak digunakan oleh kursus.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Hapus level",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID level",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_course.StatusResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            },
             "patch": {
                 "security": [
                     {
@@ -2463,14 +2765,14 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Memerlukan role Admin. Menghapus resource jika tidak memiliki riwayat atau relasi yang menghalangi penghapusan; jika ada, mengarsipkan dan menonaktifkan publikasi. Draft dihapus. Respons archived menunjukkan apakah resource diarsipkan.",
+                "description": "Memerlukan role Admin. Menghapus resource beserta draft-nya jika tidak memiliki riwayat atau relasi dengan tabel lain; mengembalikan 409 jika sudah memiliki relasi.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "Admin Content"
                 ],
-                "summary": "Hapus atau arsipkan konten admin",
+                "summary": "Hapus question set admin",
                 "parameters": [
                     {
                         "type": "string",
@@ -2508,6 +2810,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
                         }
@@ -4063,6 +4371,163 @@ const docTemplate = `{
                 }
             }
         },
+        "/notifications/unsubscribe": {
+            "get": {
+                "description": "Endpoint publik untuk menonaktifkan pengingat email harian menggunakan token HMAC bertanda tangan dari tautan email.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Berhenti berlangganan pengingat email (GET)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Token HMAC berhenti berlangganan",
+                        "name": "token",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_notification.UnsubscribeResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Endpoint publik untuk menonaktifkan pengingat email harian melalui query parameter ?token=... (RFC 8058) atau body JSON { \"token\": \"...\" }.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Notifications"
+                ],
+                "summary": "Berhenti berlangganan pengingat email (POST / RFC 8058 One-Click)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Token HMAC berhenti berlangganan (RFC 8058)",
+                        "name": "token",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Token HMAC dalam body JSON",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_notification.UnsubscribeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_notification.UnsubscribeResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/pricing": {
+            "get": {
+                "description": "Mengambil daftar level/paket belajar untuk halaman harga/landing page publik tanpa autentikasi.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Pricing"
+                ],
+                "summary": "Daftar paket harga publik",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_course.PricingListResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/pricing/{code}": {
+            "get": {
+                "description": "Mengambil detail paket belajar beserta daftar modul yang tersedia untuk level tersebut tanpa autentikasi.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Pricing"
+                ],
+                "summary": "Detail paket harga dan modul",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Kode level (misal N5)",
+                        "name": "code",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_course.PricingDetailResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
         "/question-sets": {
             "get": {
                 "security": [
@@ -4397,6 +4862,375 @@ const docTemplate = `{
                 }
             }
         },
+        "/srs/reviews": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Menjadwalkan ulang kartu dengan FSRS (desired retention 0.9), mencatat review log secara idempoten, dan memperbarui XP/streak harian.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "SRS"
+                ],
+                "summary": "Kirim hasil review satu kartu SRS",
+                "parameters": [
+                    {
+                        "description": "Data rating review kartu",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_srs.SubmitReviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_srs.SubmitReviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/srs/session": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengambil maksimal 50 kartu jatuh tempo ditambah kata baru sesuai sisa batas harian, lengkap dengan preview interval FSRS dan URL audio.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "SRS"
+                ],
+                "summary": "Ambil batch sesi review SRS",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_srs.SessionResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/srs/stats": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengambil progres penguasaan kosakata aktif per level JLPT (N5-N1, dikuasai jika state=Review dan stability\u003e=21 hari) serta akurasi review 30 hari terakhir.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "SRS"
+                ],
+                "summary": "Statistik penguasaan JLPT dan akurasi review 30 hari",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_srs.StatsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/srs/summary": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengambil jumlah kartu jatuh tempo, kuota kata baru tersisa, topik terdaftar, dan total kartu SRS aktif pengguna.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "SRS"
+                ],
+                "summary": "Ringkasan antrean SRS hari ini",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_srs.SummaryResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/srs/topics/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Menghapus seluruh kartu dan pendaftaran SRS pengguna pada topik tertentu tanpa menghapus riwayat log review.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "SRS"
+                ],
+                "summary": "Reset progres SRS sebuah topik Kotoba",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID topik Kotoba",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.SuccessRes"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/srs/topics/{id}/enroll": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mendaftarkan seluruh kosakata dari topik Kotoba aktif \u0026 terlihat ke antrean SRS pengguna secara idempoten.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "SRS"
+                ],
+                "summary": "Daftarkan topik Kotoba ke SRS",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID topik Kotoba",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_srs.TopicStatusResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/srs/topics/{id}/status": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengambil status pendaftaran SRS dan rincian kartu (baru, belajar, review, dikuasai, jatuh tempo) untuk topik tertentu.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "SRS"
+                ],
+                "summary": "Status pendaftaran SRS sebuah topik Kotoba",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID topik Kotoba",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_srs.TopicStatusResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
         "/user/link-google": {
             "post": {
                 "security": [
@@ -4617,6 +5451,69 @@ const docTemplate = `{
                 }
             }
         },
+        "/user/preferences": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengubah timezone IANA, batas kata baru SRS harian (5-30), target XP harian (10/20/50/100), dan/atau pengaturan pengingat email harian (aktif/nonaktif, jam 0-23).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "User Profile"
+                ],
+                "summary": "Perbarui preferensi belajar pengguna",
+                "parameters": [
+                    {
+                        "description": "Data pembaruan preferensi belajar",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_user.UpdatePreferencesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_user.UpdatePreferencesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
         "/user/profile": {
             "get": {
                 "security": [
@@ -4811,6 +5708,127 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "internal_activity.HeatmapData": {
+            "type": "object",
+            "properties": {
+                "days": {
+                    "type": "integer",
+                    "example": 365
+                },
+                "end_date": {
+                    "type": "string",
+                    "example": "2026-11-30"
+                },
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_activity.HeatmapEntry"
+                    }
+                },
+                "start_date": {
+                    "type": "string",
+                    "example": "2025-12-01"
+                }
+            }
+        },
+        "internal_activity.HeatmapEntry": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string",
+                    "example": "2026-11-28"
+                },
+                "event_count": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "frozen": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "has_backfill": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "xp": {
+                    "type": "integer",
+                    "example": 30
+                }
+            }
+        },
+        "internal_activity.HeatmapResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_activity.HeatmapData"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_activity.TodayResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_activity.TodaySummary"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_activity.TodaySummary": {
+            "type": "object",
+            "properties": {
+                "active_today": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "current_streak": {
+                    "type": "integer",
+                    "example": 7
+                },
+                "daily_xp_goal": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "freezes_available": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "goal_met": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "local_day": {
+                    "type": "string",
+                    "example": "2026-11-30"
+                },
+                "longest_streak": {
+                    "type": "integer",
+                    "example": 14
+                },
+                "max_freezes": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "next_freeze_in_days": {
+                    "type": "integer",
+                    "example": 7
+                },
+                "streak_at_risk": {
+                    "type": "boolean",
+                    "example": false
+                },
+                "xp_today": {
+                    "type": "integer",
+                    "example": 25
+                }
+            }
+        },
         "internal_auth.AuthSession": {
             "type": "object",
             "properties": {
@@ -5032,6 +6050,9 @@ const docTemplate = `{
                         "type": "object"
                     }
                 },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
                 "success": {
                     "type": "boolean",
                     "example": true
@@ -5170,13 +6191,57 @@ const docTemplate = `{
                 "order_index": {
                     "type": "integer"
                 },
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "price": {
                     "type": "integer",
                     "example": 149000
                 },
+                "tag": {
+                    "type": "string",
+                    "example": "Favorit Pemula"
+                },
                 "updated_at": {
                     "type": "string",
                     "format": "date-time"
+                }
+            }
+        },
+        "internal_course.LevelInput": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "N5"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "JLPT N5"
+                },
+                "order_index": {
+                    "type": "integer",
+                    "example": 0
+                },
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "price": {
+                    "type": "integer",
+                    "example": 149000
+                },
+                "tag": {
+                    "type": "string",
+                    "example": "Favorit Pemula"
                 }
             }
         },
@@ -5201,6 +6266,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/internal_course.Level"
                     }
                 },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
                 "success": {
                     "type": "boolean",
                     "example": true
@@ -5224,6 +6292,174 @@ const docTemplate = `{
                 "success": {
                     "type": "boolean",
                     "example": true
+                }
+            }
+        },
+        "internal_course.PricingDetail": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "N5"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "modules": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_course.PricingModule"
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "example": "JLPT N5"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "price": {
+                    "type": "integer",
+                    "example": 49000
+                },
+                "tag": {
+                    "type": "string",
+                    "example": "Favorit Pemula"
+                },
+                "total_lessons": {
+                    "type": "integer"
+                },
+                "total_modules": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_course.PricingDetailResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_course.PricingDetail"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_course.PricingLesson": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "slug": {
+                    "type": "string",
+                    "example": "pengenalan-huruf-hiragana"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Pengenalan Huruf Hiragana \u0026 Aturan Penulisan"
+                }
+            }
+        },
+        "internal_course.PricingListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_course.PricingPlan"
+                    }
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_course.PricingModule": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "estimated_minutes": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "lesson_count": {
+                    "type": "integer"
+                },
+                "lessons": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_course.PricingLesson"
+                    }
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "slug": {
+                    "type": "string",
+                    "example": "fondasi-aksara-jepang"
+                },
+                "title": {
+                    "type": "string",
+                    "example": "Fondasi Aksara Jepang"
+                }
+            }
+        },
+        "internal_course.PricingPlan": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "example": "N5"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "JLPT N5"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "price": {
+                    "type": "integer",
+                    "example": 49000
+                },
+                "tag": {
+                    "type": "string",
+                    "example": "Favorit Pemula"
                 }
             }
         },
@@ -5356,6 +6592,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "url_expires_at": {
+                    "description": "Deprecated: always omitted for public bucket URLs.",
                     "type": "string"
                 }
             }
@@ -5413,6 +6650,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "media_urls_expires_at": {
+                    "description": "Deprecated: always omitted for public bucket URLs.",
                     "type": "string"
                 },
                 "order_index": {
@@ -5510,6 +6748,9 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/internal_kotoba.Topic"
                     }
+                },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
                 },
                 "success": {
                     "type": "boolean"
@@ -5649,6 +6890,28 @@ const docTemplate = `{
                 "TypeOther"
             ]
         },
+        "internal_notification.UnsubscribeRequest": {
+            "type": "object",
+            "properties": {
+                "token": {
+                    "type": "string",
+                    "example": "eyJ..."
+                }
+            }
+        },
+        "internal_notification.UnsubscribeResponse": {
+            "type": "object",
+            "properties": {
+                "message": {
+                    "type": "string",
+                    "example": "Pengingat email harian berhasil dinonaktifkan."
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
         "internal_question.AbandonAttemptResponse": {
             "type": "object",
             "properties": {
@@ -5785,6 +7048,9 @@ const docTemplate = `{
                     "items": {
                         "type": "object"
                     }
+                },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
                 },
                 "success": {
                     "type": "boolean",
@@ -6414,6 +7680,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/internal_question.StrokeTemplate"
                     }
                 },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
                 "success": {
                     "type": "boolean",
                     "example": true
@@ -6478,6 +7747,366 @@ const docTemplate = `{
                 },
                 "success": {
                     "type": "boolean"
+                }
+            }
+        },
+        "internal_srs.Accuracy30d": {
+            "type": "object",
+            "properties": {
+                "accuracy_percent": {
+                    "type": "number",
+                    "example": 87.5
+                },
+                "correct_reviews": {
+                    "type": "integer",
+                    "example": 105
+                },
+                "total_reviews": {
+                    "type": "integer",
+                    "example": 120
+                }
+            }
+        },
+        "internal_srs.Example": {
+            "type": "object",
+            "properties": {
+                "indonesian": {
+                    "type": "string"
+                },
+                "japanese": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_srs.Furigana": {
+            "type": "object",
+            "properties": {
+                "reading": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_srs.IntervalPreview": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string",
+                    "example": "10 mnt"
+                },
+                "seconds": {
+                    "type": "integer",
+                    "example": 600
+                }
+            }
+        },
+        "internal_srs.LevelMastery": {
+            "type": "object",
+            "properties": {
+                "enrolled_vocab": {
+                    "type": "integer",
+                    "example": 45
+                },
+                "learning_vocab": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "level_code": {
+                    "type": "string",
+                    "example": "N5"
+                },
+                "mastered_vocab": {
+                    "type": "integer",
+                    "example": 15
+                },
+                "total_vocab": {
+                    "type": "integer",
+                    "example": 120
+                }
+            }
+        },
+        "internal_srs.PreviewIntervals": {
+            "type": "object",
+            "properties": {
+                "again": {
+                    "$ref": "#/definitions/internal_srs.IntervalPreview"
+                },
+                "easy": {
+                    "$ref": "#/definitions/internal_srs.IntervalPreview"
+                },
+                "good": {
+                    "$ref": "#/definitions/internal_srs.IntervalPreview"
+                },
+                "hard": {
+                    "$ref": "#/definitions/internal_srs.IntervalPreview"
+                }
+            }
+        },
+        "internal_srs.SessionCard": {
+            "type": "object",
+            "properties": {
+                "audio_url": {
+                    "type": "string"
+                },
+                "due_at": {
+                    "type": "string"
+                },
+                "example": {
+                    "$ref": "#/definitions/internal_srs.Example"
+                },
+                "furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_srs.Furigana"
+                    }
+                },
+                "hiragana": {
+                    "type": "string"
+                },
+                "is_new": {
+                    "type": "boolean"
+                },
+                "kanji": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "preview_intervals": {
+                    "$ref": "#/definitions/internal_srs.PreviewIntervals"
+                },
+                "romaji": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "integer"
+                },
+                "topic_id": {
+                    "type": "string"
+                },
+                "topic_title": {
+                    "type": "string"
+                },
+                "translation": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "vocabulary_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_srs.SessionData": {
+            "type": "object",
+            "properties": {
+                "cards": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_srs.SessionCard"
+                    }
+                },
+                "due_remaining": {
+                    "type": "integer"
+                },
+                "new_remaining": {
+                    "type": "integer"
+                },
+                "session_total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_srs.SessionResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_srs.SessionData"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_srs.StatsData": {
+            "type": "object",
+            "properties": {
+                "accuracy_30d": {
+                    "$ref": "#/definitions/internal_srs.Accuracy30d"
+                },
+                "mastery_by_level": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_srs.LevelMastery"
+                    }
+                }
+            }
+        },
+        "internal_srs.StatsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_srs.StatsData"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_srs.SubmitReviewData": {
+            "type": "object",
+            "properties": {
+                "current_streak": {
+                    "type": "integer"
+                },
+                "daily_xp_goal": {
+                    "type": "integer"
+                },
+                "difficulty": {
+                    "type": "number"
+                },
+                "next_due_at": {
+                    "type": "string"
+                },
+                "rating": {
+                    "type": "integer"
+                },
+                "requeue_in_session": {
+                    "type": "boolean"
+                },
+                "scheduled_days": {
+                    "type": "integer"
+                },
+                "stability": {
+                    "type": "number"
+                },
+                "state": {
+                    "type": "integer"
+                },
+                "today_xp": {
+                    "type": "integer"
+                },
+                "vocabulary_id": {
+                    "type": "string"
+                },
+                "xp_awarded": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_srs.SubmitReviewRequest": {
+            "type": "object",
+            "properties": {
+                "duration_ms": {
+                    "type": "integer",
+                    "example": 2400
+                },
+                "idempotency_key": {
+                    "type": "string",
+                    "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                },
+                "rating": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "vocabulary_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_srs.SubmitReviewResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_srs.SubmitReviewData"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_srs.Summary": {
+            "type": "object",
+            "properties": {
+                "daily_new_limit": {
+                    "type": "integer"
+                },
+                "due_count": {
+                    "type": "integer"
+                },
+                "enrolled_topics_count": {
+                    "type": "integer"
+                },
+                "new_available_count": {
+                    "type": "integer"
+                },
+                "new_introduced_today": {
+                    "type": "integer"
+                },
+                "total_cards": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_srs.SummaryResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_srs.Summary"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_srs.TopicEnrollmentStatus": {
+            "type": "object",
+            "properties": {
+                "due_cards": {
+                    "type": "integer"
+                },
+                "enrolled": {
+                    "type": "boolean"
+                },
+                "enrolled_at": {
+                    "type": "string"
+                },
+                "learning_cards": {
+                    "type": "integer"
+                },
+                "mastered_cards": {
+                    "type": "integer"
+                },
+                "new_cards": {
+                    "type": "integer"
+                },
+                "review_cards": {
+                    "type": "integer"
+                },
+                "topic_id": {
+                    "type": "string"
+                },
+                "total_cards": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_srs.TopicStatusResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_srs.TopicEnrollmentStatus"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
                 }
             }
         },
@@ -6556,6 +8185,9 @@ const docTemplate = `{
                         "$ref": "#/definitions/internal_user.Summary"
                     }
                 },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
                 "success": {
                     "type": "boolean",
                     "example": true
@@ -6568,11 +8200,23 @@ const docTemplate = `{
                 "avatar_url": {
                     "type": "string"
                 },
+                "daily_new_limit": {
+                    "type": "integer"
+                },
+                "daily_xp_goal": {
+                    "type": "integer"
+                },
                 "display_name": {
                     "type": "string"
                 },
                 "email": {
                     "type": "string"
+                },
+                "email_reminder_enabled": {
+                    "type": "boolean"
+                },
+                "email_reminder_hour": {
+                    "type": "integer"
                 },
                 "google_email": {
                     "type": "string"
@@ -6594,6 +8238,12 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/internal_user.ProfileSessionSummary"
                     }
+                },
+                "timezone": {
+                    "type": "string"
+                },
+                "timezone_manually_set": {
+                    "type": "boolean"
                 }
             }
         },
@@ -6671,6 +8321,47 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_user.UpdatePreferencesRequest": {
+            "type": "object",
+            "properties": {
+                "daily_new_limit": {
+                    "type": "integer",
+                    "example": 15
+                },
+                "daily_xp_goal": {
+                    "type": "integer",
+                    "example": 50
+                },
+                "email_reminder_enabled": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "email_reminder_hour": {
+                    "type": "integer",
+                    "example": 19
+                },
+                "manual_timezone": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "timezone": {
+                    "type": "string",
+                    "example": "Asia/Jakarta"
+                }
+            }
+        },
+        "internal_user.UpdatePreferencesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_user.UserPreferences"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
         "internal_user.UpdateProfileRequest": {
             "type": "object",
             "required": [
@@ -6719,6 +8410,35 @@ const docTemplate = `{
                 },
                 "role": {
                     "$ref": "#/definitions/internal_user.Role"
+                }
+            }
+        },
+        "internal_user.UserPreferences": {
+            "type": "object",
+            "properties": {
+                "daily_new_limit": {
+                    "type": "integer",
+                    "example": 10
+                },
+                "daily_xp_goal": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "email_reminder_enabled": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "email_reminder_hour": {
+                    "type": "integer",
+                    "example": 19
+                },
+                "timezone": {
+                    "type": "string",
+                    "example": "Asia/Jakarta"
+                },
+                "timezone_manually_set": {
+                    "type": "boolean",
+                    "example": false
                 }
             }
         },
@@ -6907,6 +8627,12 @@ const docTemplate = `{
                 },
                 "lesson_id": {
                     "type": "string"
+                },
+                "module_id": {
+                    "type": "string"
+                },
+                "module_status": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_internal_course_model.Status"
                 },
                 "status": {
                     "$ref": "#/definitions/nihon-no-hikari-api_internal_course_model.Status"
@@ -7214,6 +8940,27 @@ const docTemplate = `{
                 },
                 "success": {
                     "type": "boolean"
+                }
+            }
+        },
+        "nihon-no-hikari-api_pkg_utils.PaginationMeta": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "type": "integer",
+                    "example": 10
+                },
+                "page": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "total": {
+                    "type": "integer",
+                    "example": 42
+                },
+                "total_pages": {
+                    "type": "integer",
+                    "example": 5
                 }
             }
         },

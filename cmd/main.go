@@ -7,16 +7,21 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"nihon-no-hikari-api/config"
 	_ "nihon-no-hikari-api/docs"
+	"nihon-no-hikari-api/internal/activity"
 	"nihon-no-hikari-api/internal/auth"
 	"nihon-no-hikari-api/internal/course"
 	"nihon-no-hikari-api/internal/kotoba"
+	"nihon-no-hikari-api/internal/notification"
 	"nihon-no-hikari-api/internal/question"
 	"nihon-no-hikari-api/internal/speech"
+	"nihon-no-hikari-api/internal/srs"
 	"nihon-no-hikari-api/internal/user"
 	"nihon-no-hikari-api/pkg/db"
 	"nihon-no-hikari-api/pkg/mailer"
@@ -67,6 +72,9 @@ func main() {
 	courseRepo := course.NewRepository(pool)
 	questionRepo := question.NewRepository(pool)
 	kotobaRepo := kotoba.NewRepository(pool)
+	activityRepo := activity.NewRepository(pool)
+	srsRepo := srs.NewRepository(pool)
+	notificationRepo := notification.NewRepository(pool)
 
 	// SERVICES
 	googleVerifier := auth.NewGoogleVerifier(cfg.GoogleClientID)
@@ -83,10 +91,18 @@ func main() {
 		From:     cfg.SMTPFrom,
 	})
 	userService := user.NewService(tx, userRepo, userGoogleVerifier, smtpMailer)
-	courseService := course.NewService(tx, courseRepo, questionRepo)
-	questionService := question.NewService(tx, questionRepo)
+	activityService := activity.NewService(tx, activityRepo)
+	courseService := course.NewService(tx, courseRepo, questionRepo, activityService)
+	questionService := question.NewService(tx, questionRepo, activityService)
 	storage := supabasestorage.New(cfg.SupabaseURL, cfg.SupabaseServiceKey, nil)
 	kotobaService := kotoba.NewService(tx, kotobaRepo, storage, cfg.KotobaCoverBucket, cfg.KotobaAudioBucket)
+	srsScheduler := srs.NewScheduler()
+	srsService := srs.NewService(tx, srsRepo, srsScheduler, activityService, storage, srs.AllowAllLevelAccess{})
+	notificationSecret := cfg.NotificationHMACSecret
+	if notificationSecret == "" {
+		notificationSecret = cfg.JWTSecretKey
+	}
+	notificationService := notification.NewService(notificationRepo, smtpMailer, cfg.AppBaseURL, notificationSecret)
 
 	// MIDDLEWARE
 	authMiddleware := middleware.New(cfg, pool)
@@ -98,6 +114,9 @@ func main() {
 	userHandler := user.NewHandler(pool, userService, authMiddleware)
 	speechHandler := speech.NewHandler(cfg, courseRepo, authMiddleware)
 	kotobaHandler := kotoba.NewHandler(kotobaService, authMiddleware)
+	activityHandler := activity.NewHandler(activityService, authMiddleware)
+	srsHandler := srs.NewHandler(srsService, authMiddleware)
+	notificationHandler := notification.NewHandler(notificationService)
 
 	// FIBER APP
 	app := fiber.New(fiber.Config{
@@ -113,6 +132,9 @@ func main() {
 	userHandler.RegisterRoutes(app)
 	speechHandler.RegisterRoutes(app)
 	kotobaHandler.RegisterRoutes(app)
+	activityHandler.RegisterRoutes(app)
+	srsHandler.RegisterRoutes(app)
+	notificationHandler.RegisterRoutes(app)
 
 	signalCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
@@ -123,9 +145,12 @@ func main() {
 		start: func() error {
 			return app.Listen(cfg.Port)
 		},
-		shutdown:  app.ShutdownWithContext,
-		runWorker: kotobaService.RunCleanup,
-		closeDB:   pool.Close,
+		shutdown: app.ShutdownWithContext,
+		runWorkers: []func(context.Context){
+			kotobaService.RunCleanup,
+			notificationService.RunWorker,
+		},
+		closeDB: pool.Close,
 	}); err != nil {
 		log.Fatalf("server exited with error: %v", err)
 	}
@@ -138,7 +163,7 @@ type serverLifecycle struct {
 	shutdownTimeout time.Duration
 	start           func() error
 	shutdown        func(context.Context) error
-	runWorker       func(context.Context)
+	runWorkers      []func(context.Context)
 	closeDB         func()
 }
 
@@ -148,16 +173,24 @@ func runServer(ctx context.Context, lc serverLifecycle) error {
 		timeout = defaultShutdownTimeout
 	}
 
-	workerCtx, stopWorker := context.WithCancel(context.Background())
-	workerDone := make(chan struct{})
-	if lc.runWorker != nil {
+	workerCtx, stopWorkers := context.WithCancel(context.Background())
+	workersDone := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, worker := range lc.runWorkers {
+		if worker == nil {
+			continue
+		}
+		wg.Add(1)
+		w := worker
 		go func() {
-			defer close(workerDone)
-			lc.runWorker(workerCtx)
+			defer wg.Done()
+			w(workerCtx)
 		}()
-	} else {
-		close(workerDone)
 	}
+	go func() {
+		wg.Wait()
+		close(workersDone)
+	}()
 
 	serverErrCh := make(chan error, 1)
 	go func() {
@@ -174,8 +207,8 @@ func runServer(ctx context.Context, lc serverLifecycle) error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 
-		stopWorker()
-		if err := waitForWorker(shutdownCtx, workerDone); err != nil {
+		stopWorkers()
+		if err := waitForWorker(shutdownCtx, workersDone); err != nil {
 			shutdownErr = errors.Join(shutdownErr, err)
 		}
 		if lc.closeDB != nil {
@@ -206,12 +239,12 @@ func runServer(ctx context.Context, lc serverLifecycle) error {
 			shutdownErr = errors.Join(shutdownErr, fmt.Errorf("waiting for server exit: %w", shutdownCtx.Err()))
 		}
 
-		stopWorker()
-		if err := waitForWorker(shutdownCtx, workerDone); err != nil {
-			log.Printf("Background cleanup worker shutdown error: %v", err)
+		stopWorkers()
+		if err := waitForWorker(shutdownCtx, workersDone); err != nil {
+			log.Printf("Background workers shutdown error: %v", err)
 			shutdownErr = errors.Join(shutdownErr, err)
 		} else {
-			log.Printf("Background cleanup worker stopped cleanly")
+			log.Printf("Background workers stopped cleanly")
 		}
 
 		if lc.closeDB != nil {

@@ -3,7 +3,9 @@ package question
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
+	"nihon-no-hikari-api/internal/activity"
 	"nihon-no-hikari-api/pkg/db"
 	"nihon-no-hikari-api/pkg/utils"
 
@@ -33,12 +35,21 @@ func (s *service) GetQuestionSetDetail(ctx context.Context, questionSetID, userI
 }
 
 type service struct {
-	tx         db.WithTx
-	repository Repository
+	tx               db.WithTx
+	repository       Repository
+	activityRecorder activity.Recorder
 }
 
-func NewService(tx db.WithTx, repository Repository) Service {
-	return &service{tx: tx, repository: repository}
+func NewService(tx db.WithTx, repository Repository, recorders ...activity.Recorder) Service {
+	var recorder activity.Recorder
+	if len(recorders) > 0 {
+		recorder = recorders[0]
+	}
+	return &service{
+		tx:               tx,
+		repository:       repository,
+		activityRecorder: recorder,
+	}
 }
 
 func (s *service) ListQuestionSets(ctx context.Context, lessonID, userID uuid.UUID) (*ListQuestionSetsResponse, error) {
@@ -90,6 +101,18 @@ func (s *service) SubmitAttempt(ctx context.Context, questionSetID, attemptID, u
 	result, err := s.repository.SubmitAttempt(ctx, questionSetID, attemptID, userID, req)
 	if err != nil {
 		return nil, err
+	}
+	if s.activityRecorder != nil {
+		refID := questionSetID
+		if _, recErr := s.activityRecorder.Record(ctx, activity.RecordInput{
+			UserID:          userID,
+			Kind:            activity.KindQuizAttempt,
+			RefID:           &refID,
+			XP:              activity.XPQuizAttempt,
+			DedupByLocalDay: true,
+		}); recErr != nil {
+			slog.Error("failed to record quiz attempt activity", "user_id", userID, "question_set_id", questionSetID, "error", recErr)
+		}
 	}
 	message := "attempt selesai, nilai belum memenuhi syarat kelulusan"
 	if result.LessonStatus == "completed" {

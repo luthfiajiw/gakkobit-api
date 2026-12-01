@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"nihon-no-hikari-api/internal/activity"
 	"nihon-no-hikari-api/internal/course/model"
 	"nihon-no-hikari-api/internal/question"
 	"nihon-no-hikari-api/pkg/utils"
@@ -227,4 +228,45 @@ func TestProgressHandlersMapModuleSynchronizationConflicts(t *testing.T) {
 			t.Fatalf("status=%d body=%+v; want 409/%q", res.StatusCode, body, utils.ErrModuleLessonsNotCompleted.Error())
 		}
 	})
+}
+
+type activityRecorderStub struct {
+	calls []activity.RecordInput
+}
+
+func (s *activityRecorderStub) Record(_ context.Context, input activity.RecordInput) (activity.RecordResult, error) {
+	s.calls = append(s.calls, input)
+	return activity.RecordResult{Recorded: true, XPAwarded: input.XP}, nil
+}
+
+func TestUpsertLessonProgressRecordsActivityOnlyOnCompleted(t *testing.T) {
+	lessonID := uuid.New()
+	userID := uuid.New()
+
+	inProgress := model.StatusInProgress
+	completed := model.StatusCompleted
+
+	recorder := &activityRecorderStub{}
+	repo := &lessonProgressRepositoryStub{
+		upsertLessonResult: &model.LessonProgress{UserID: userID, LessonID: lessonID, Status: model.StatusInProgress},
+	}
+	svc := NewService(nil, repo, nil, recorder)
+	if _, err := svc.UpsertLessonProgress(context.Background(), lessonID, userID, model.UpsertLessonProgressRequest{Status: &inProgress}); err != nil {
+		t.Fatalf("in_progress error = %v", err)
+	}
+	if len(recorder.calls) != 0 {
+		t.Fatalf("expected 0 activity calls for in_progress, got %d", len(recorder.calls))
+	}
+
+	repo.upsertLessonResult = &model.LessonProgress{UserID: userID, LessonID: lessonID, Status: model.StatusCompleted}
+	if _, err := svc.UpsertLessonProgress(context.Background(), lessonID, userID, model.UpsertLessonProgressRequest{Status: &completed}); err != nil {
+		t.Fatalf("completed error = %v", err)
+	}
+	if len(recorder.calls) != 1 {
+		t.Fatalf("expected 1 activity call for completed, got %d", len(recorder.calls))
+	}
+	call := recorder.calls[0]
+	if call.UserID != userID || call.Kind != activity.KindLessonComplete || call.XP != activity.XPLessonComplete || !call.DedupByLocalDay || call.RefID == nil || *call.RefID != lessonID {
+		t.Fatalf("unexpected activity record input: %+v", call)
+	}
 }

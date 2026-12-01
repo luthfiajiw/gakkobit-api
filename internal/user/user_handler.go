@@ -40,6 +40,7 @@ func (h *Handler) RegisterRoutes(app *fiber.App) {
 	userGroup := app.Group("/api/v1/user", h.middleware.AuthMiddleware())
 	userGroup.Get("/profile", h.getProfile)
 	userGroup.Patch("/profile", h.updateProfile)
+	userGroup.Patch("/preferences", h.updatePreferences)
 	userGroup.Post("/password", h.changePassword)
 	userGroup.Post("/link-google/request-code", h.requestLinkGoogleCode)
 	userGroup.Post("/link-google/verify-code", h.verifyLinkGoogleCode)
@@ -129,6 +130,46 @@ func (h *Handler) updateProfile(c fiber.Ctx) error {
 	}
 
 	return c.JSON(fiber.Map{"success": true, "data": updated})
+}
+
+// updatePreferences godoc
+// @Summary Perbarui preferensi belajar pengguna
+// @Description Mengubah timezone IANA, batas kata baru SRS harian (5-30), target XP harian (10/20/50/100), dan/atau pengaturan pengingat email harian (aktif/nonaktif, jam 0-23).
+// @Tags User Profile
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param request body UpdatePreferencesRequest true "Data pembaruan preferensi belajar"
+// @Success 200 {object} UpdatePreferencesResponse
+// @Failure 400 {object} utils.ErrorRes
+// @Failure 401 {object} utils.ErrorRes
+// @Failure 404 {object} utils.ErrorRes
+// @Failure 500 {object} utils.ErrorRes
+// @Router /user/preferences [patch]
+func (h *Handler) updatePreferences(c fiber.Ctx) error {
+	userID, err := getUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+	}
+
+	var req UpdatePreferencesRequest
+	if err := c.Bind().Body(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: "format data tidak valid"})
+	}
+
+	prefs, err := h.service.UpdatePreferences(c.Context(), userID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidPreferences):
+			return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		case errors.Is(err, utils.ErrUserNotFound):
+			return c.Status(fiber.StatusNotFound).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		default:
+			return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal memperbarui preferensi belajar"})
+		}
+	}
+
+	return c.JSON(UpdatePreferencesResponse{Success: true, Data: prefs})
 }
 
 // changePassword godoc

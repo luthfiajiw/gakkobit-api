@@ -67,15 +67,44 @@ type ProfileSessionSummary struct {
 }
 
 type ProfileData struct {
-	ID           uuid.UUID               `json:"id"`
-	Email        string                  `json:"email"`
-	DisplayName  string                  `json:"display_name"`
-	AvatarURL    *string                 `json:"avatar_url"`
-	Role         Role                    `json:"role"`
-	HasPassword  bool                    `json:"has_password"`
-	GoogleLinked bool                    `json:"google_linked"`
-	GoogleEmail  *string                 `json:"google_email"`
-	Sessions     []ProfileSessionSummary `json:"sessions"`
+	ID                   uuid.UUID               `json:"id"`
+	Email                string                  `json:"email"`
+	DisplayName          string                  `json:"display_name"`
+	AvatarURL            *string                 `json:"avatar_url"`
+	Role                 Role                    `json:"role"`
+	HasPassword          bool                    `json:"has_password"`
+	GoogleLinked         bool                    `json:"google_linked"`
+	GoogleEmail          *string                 `json:"google_email"`
+	Timezone             string                  `json:"timezone"`
+	TimezoneManuallySet  bool                    `json:"timezone_manually_set"`
+	DailyNewLimit        int16                   `json:"daily_new_limit"`
+	DailyXPGoal          int16                   `json:"daily_xp_goal"`
+	EmailReminderEnabled bool                    `json:"email_reminder_enabled"`
+	EmailReminderHour    int16                   `json:"email_reminder_hour"`
+	Sessions             []ProfileSessionSummary `json:"sessions"`
+}
+
+type UserPreferences struct {
+	Timezone             string `json:"timezone" example:"Asia/Jakarta"`
+	TimezoneManuallySet  bool   `json:"timezone_manually_set" example:"false"`
+	DailyNewLimit        int16  `json:"daily_new_limit" example:"10"`
+	DailyXPGoal          int16  `json:"daily_xp_goal" example:"20"`
+	EmailReminderEnabled bool   `json:"email_reminder_enabled" example:"true"`
+	EmailReminderHour    int16  `json:"email_reminder_hour" example:"19"`
+}
+
+type UpdatePreferencesRequest struct {
+	Timezone             *string `json:"timezone,omitempty" example:"Asia/Jakarta"`
+	ManualTimezone       *bool   `json:"manual_timezone,omitempty" example:"true"`
+	DailyNewLimit        *int16  `json:"daily_new_limit,omitempty" example:"15"`
+	DailyXPGoal          *int16  `json:"daily_xp_goal,omitempty" example:"50"`
+	EmailReminderEnabled *bool   `json:"email_reminder_enabled,omitempty" example:"true"`
+	EmailReminderHour    *int16  `json:"email_reminder_hour,omitempty" example:"19"`
+}
+
+type UpdatePreferencesResponse struct {
+	Success bool            `json:"success" example:"true"`
+	Data    UserPreferences `json:"data"`
 }
 
 type ProfileResponse struct {

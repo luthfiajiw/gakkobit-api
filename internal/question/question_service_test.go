@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"nihon-no-hikari-api/internal/activity"
+
 	"github.com/google/uuid"
 )
 
@@ -163,5 +165,46 @@ func TestSubmitAttemptPropagatesModuleStatus(t *testing.T) {
 	}
 	if resp.Data.LessonStatus != "completed" || resp.Data.ModuleStatus != "completed" {
 		t.Fatalf("expected lesson and module completed, got %+v", resp.Data)
+	}
+}
+
+type activityRecorderStub struct {
+	calls []activity.RecordInput
+}
+
+func (s *activityRecorderStub) Record(_ context.Context, input activity.RecordInput) (activity.RecordResult, error) {
+	s.calls = append(s.calls, input)
+	return activity.RecordResult{Recorded: true, XPAwarded: input.XP}, nil
+}
+
+func TestSubmitAttemptRecordsActivity(t *testing.T) {
+	setID := uuid.New()
+	attemptID := uuid.New()
+	userID := uuid.New()
+	questionID := uuid.New()
+	optionID := uuid.New()
+
+	repo := &serviceRepositoryStub{
+		submitAttemptResult: &AttemptResult{
+			AttemptID: attemptID,
+			Score:     80,
+			IsPassed:  true,
+		},
+	}
+	recorder := &activityRecorderStub{}
+	svc := NewService(nil, repo, recorder)
+
+	_, err := svc.SubmitAttempt(context.Background(), setID, attemptID, userID, SubmitAttemptRequest{
+		Answers: []SubmitAnswerRequest{{QuestionID: questionID, SelectedOptionID: &optionID}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitAttempt() error = %v", err)
+	}
+	if len(recorder.calls) != 1 {
+		t.Fatalf("expected 1 activity call, got %d", len(recorder.calls))
+	}
+	call := recorder.calls[0]
+	if call.UserID != userID || call.Kind != activity.KindQuizAttempt || call.XP != activity.XPQuizAttempt || !call.DedupByLocalDay || call.RefID == nil || *call.RefID != setID {
+		t.Fatalf("unexpected activity call: %+v", call)
 	}
 }

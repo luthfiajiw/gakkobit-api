@@ -35,18 +35,20 @@ func (m *mockMailer) SendWithAttachments(ctx context.Context, to, subject, text,
 }
 
 type mockUserRepo struct {
-	users         map[uuid.UUID]User
-	identities    map[string]uuid.UUID // provider:sub -> userID
+	users          map[uuid.UUID]User
+	prefs          map[uuid.UUID]UserPreferences
+	identities     map[string]uuid.UUID // provider:sub -> userID
 	userIdent      map[uuid.UUID]map[string]string
 	userIdentEmail map[uuid.UUID]map[string]string
 	sessions       map[uuid.UUID][]ProfileSessionSummary
-	passwordHash  map[uuid.UUID]string
-	verifications []EmailVerification
+	passwordHash   map[uuid.UUID]string
+	verifications  []EmailVerification
 }
 
 func newMockUserRepo() *mockUserRepo {
 	return &mockUserRepo{
 		users:          make(map[uuid.UUID]User),
+		prefs:          make(map[uuid.UUID]UserPreferences),
 		identities:     make(map[string]uuid.UUID),
 		userIdent:      make(map[uuid.UUID]map[string]string),
 		userIdentEmail: make(map[uuid.UUID]map[string]string),
@@ -113,17 +115,60 @@ func (m *mockUserRepo) GetProfile(ctx context.Context, userID uuid.UUID, current
 		sessions = append(sessions, s)
 	}
 
+	prefs, hasPrefs := m.prefs[userID]
+	if !hasPrefs {
+		prefs = UserPreferences{
+			Timezone:             "Asia/Jakarta",
+			TimezoneManuallySet:  false,
+			DailyNewLimit:        10,
+			DailyXPGoal:          20,
+			EmailReminderEnabled: true,
+			EmailReminderHour:    19,
+		}
+	}
+
 	return ProfileData{
-		ID:           u.ID,
-		Email:        u.Email,
-		DisplayName:  u.DisplayName,
-		AvatarURL:    u.AvatarURL,
-		Role:         u.Role,
-		HasPassword:  hasPwd,
-		GoogleLinked: googleLinked,
-		GoogleEmail:  googleEmail,
-		Sessions:     sessions,
+		ID:                   u.ID,
+		Email:                u.Email,
+		DisplayName:          u.DisplayName,
+		AvatarURL:            u.AvatarURL,
+		Role:                 u.Role,
+		HasPassword:          hasPwd,
+		GoogleLinked:         googleLinked,
+		GoogleEmail:          googleEmail,
+		Timezone:             prefs.Timezone,
+		TimezoneManuallySet:  prefs.TimezoneManuallySet,
+		DailyNewLimit:        prefs.DailyNewLimit,
+		DailyXPGoal:          prefs.DailyXPGoal,
+		EmailReminderEnabled: prefs.EmailReminderEnabled,
+		EmailReminderHour:    prefs.EmailReminderHour,
+		Sessions:             sessions,
 	}, nil
+}
+
+func (m *mockUserRepo) GetPreferences(ctx context.Context, userID uuid.UUID) (UserPreferences, error) {
+	if _, ok := m.users[userID]; !ok {
+		return UserPreferences{}, utils.ErrUserNotFound
+	}
+	if p, ok := m.prefs[userID]; ok {
+		return p, nil
+	}
+	return UserPreferences{
+		Timezone:             "Asia/Jakarta",
+		TimezoneManuallySet:  false,
+		DailyNewLimit:        10,
+		DailyXPGoal:          20,
+		EmailReminderEnabled: true,
+		EmailReminderHour:    19,
+	}, nil
+}
+
+func (m *mockUserRepo) UpdatePreferences(ctx context.Context, userID uuid.UUID, prefs UserPreferences) (UserPreferences, error) {
+	if _, ok := m.users[userID]; !ok {
+		return UserPreferences{}, utils.ErrUserNotFound
+	}
+	m.prefs[userID] = prefs
+	return prefs, nil
 }
 
 func (m *mockUserRepo) UpdateProfile(ctx context.Context, userID uuid.UUID, displayName string, avatarURL *string) (User, error) {
@@ -661,5 +706,99 @@ func TestUserService_UnlinkGoogle(t *testing.T) {
 	err = svc.UnlinkGoogle(context.Background(), userID, UnlinkGoogleRequest{CurrentPassword: "correctpassword123"})
 	if !errors.Is(err, utils.ErrGoogleNotLinked) {
 		t.Fatalf("expected ErrGoogleNotLinked on duplicate unlink, got %v", err)
+	}
+}
+
+func TestUserService_UpdatePreferences(t *testing.T) {
+	repo := newMockUserRepo()
+	svc := NewService(nil, repo, nil, nil)
+
+	userID := uuid.New()
+	repo.users[userID] = User{ID: userID, Email: "prefs@example.com", DisplayName: "Prefs User", Role: RoleUser}
+
+	// 1. Auto-detect timezone updates when timezone_manually_set is false
+	tzTokyo := "Asia/Tokyo"
+	manualFalse := false
+	got, err := svc.UpdatePreferences(context.Background(), userID, UpdatePreferencesRequest{
+		Timezone:       &tzTokyo,
+		ManualTimezone: &manualFalse,
+	})
+	if err != nil {
+		t.Fatalf("auto-detect timezone error = %v", err)
+	}
+	if got.Timezone != "Asia/Tokyo" || got.TimezoneManuallySet || got.DailyNewLimit != 10 || got.DailyXPGoal != 20 {
+		t.Fatalf("unexpected auto-detect prefs: %+v", got)
+	}
+
+	// 2. Manual timezone update locks timezone_manually_set = true and updates limits
+	tzMakassar := "Asia/Makassar"
+	manualTrue := true
+	newLimit := int16(15)
+	xpGoal := int16(50)
+	got, err = svc.UpdatePreferences(context.Background(), userID, UpdatePreferencesRequest{
+		Timezone:       &tzMakassar,
+		ManualTimezone: &manualTrue,
+		DailyNewLimit:  &newLimit,
+		DailyXPGoal:    &xpGoal,
+	})
+	if err != nil {
+		t.Fatalf("manual preferences update error = %v", err)
+	}
+	if got.Timezone != "Asia/Makassar" || !got.TimezoneManuallySet || got.DailyNewLimit != 15 || got.DailyXPGoal != 50 {
+		t.Fatalf("unexpected manual prefs: %+v", got)
+	}
+
+	// 3. Subsequent auto-detect must NOT overwrite manually set timezone
+	tzUTC := "UTC"
+	got, err = svc.UpdatePreferences(context.Background(), userID, UpdatePreferencesRequest{
+		Timezone:       &tzUTC,
+		ManualTimezone: &manualFalse,
+	})
+	if err != nil {
+		t.Fatalf("auto-detect after manual error = %v", err)
+	}
+	if got.Timezone != "Asia/Makassar" || !got.TimezoneManuallySet {
+		t.Fatalf("auto-detect overwrote manual timezone: %+v", got)
+	}
+
+	// 4. Validation errors
+	badTZ := "Not/A_Zone"
+	if _, err := svc.UpdatePreferences(context.Background(), userID, UpdatePreferencesRequest{Timezone: &badTZ}); !errors.Is(err, ErrInvalidPreferences) {
+		t.Fatalf("expected ErrInvalidPreferences for bad tz, got %v", err)
+	}
+	localTZ := "Local"
+	if _, err := svc.UpdatePreferences(context.Background(), userID, UpdatePreferencesRequest{Timezone: &localTZ}); !errors.Is(err, ErrInvalidPreferences) {
+		t.Fatalf("expected ErrInvalidPreferences for Local tz, got %v", err)
+	}
+	badLimit := int16(4)
+	if _, err := svc.UpdatePreferences(context.Background(), userID, UpdatePreferencesRequest{DailyNewLimit: &badLimit}); !errors.Is(err, ErrInvalidPreferences) {
+		t.Fatalf("expected ErrInvalidPreferences for daily_new_limit=4, got %v", err)
+	}
+	badGoal := int16(30)
+	if _, err := svc.UpdatePreferences(context.Background(), userID, UpdatePreferencesRequest{DailyXPGoal: &badGoal}); !errors.Is(err, ErrInvalidPreferences) {
+		t.Fatalf("expected ErrInvalidPreferences for daily_xp_goal=30, got %v", err)
+	}
+
+	// 5. Email reminder preferences update and validation
+	enabledFalse := false
+	hour21 := int16(21)
+	got, err = svc.UpdatePreferences(context.Background(), userID, UpdatePreferencesRequest{
+		EmailReminderEnabled: &enabledFalse,
+		EmailReminderHour:    &hour21,
+	})
+	if err != nil {
+		t.Fatalf("email reminder update error = %v", err)
+	}
+	if got.EmailReminderEnabled || got.EmailReminderHour != 21 {
+		t.Fatalf("unexpected email reminder prefs: %+v", got)
+	}
+
+	badHourLow := int16(-1)
+	if _, err := svc.UpdatePreferences(context.Background(), userID, UpdatePreferencesRequest{EmailReminderHour: &badHourLow}); !errors.Is(err, ErrInvalidPreferences) {
+		t.Fatalf("expected ErrInvalidPreferences for email_reminder_hour=-1, got %v", err)
+	}
+	badHourHigh := int16(24)
+	if _, err := svc.UpdatePreferences(context.Background(), userID, UpdatePreferencesRequest{EmailReminderHour: &badHourHigh}); !errors.Is(err, ErrInvalidPreferences) {
+		t.Fatalf("expected ErrInvalidPreferences for email_reminder_hour=24, got %v", err)
 	}
 }

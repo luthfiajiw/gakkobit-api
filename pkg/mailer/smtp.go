@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/smtp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -35,6 +36,10 @@ func (m *smtpMailer) Send(ctx context.Context, to string, subject string, textBo
 }
 
 func (m *smtpMailer) SendWithAttachments(ctx context.Context, to string, subject string, textBody string, htmlBody string, attachments []Attachment) error {
+	return m.SendWithHeaders(ctx, to, subject, textBody, htmlBody, attachments, nil)
+}
+
+func (m *smtpMailer) SendWithHeaders(ctx context.Context, to string, subject string, textBody string, htmlBody string, attachments []Attachment, headers map[string]string) error {
 	addr := net.JoinHostPort(m.cfg.Host, m.cfg.Port)
 	host := m.cfg.Host
 
@@ -42,6 +47,20 @@ func (m *smtpMailer) SendWithAttachments(ctx context.Context, to string, subject
 	msg.WriteString(fmt.Sprintf("From: %s\r\n", m.cfg.From))
 	msg.WriteString(fmt.Sprintf("To: %s\r\n", to))
 	msg.WriteString(fmt.Sprintf("Subject: %s\r\n", subject))
+	if len(headers) > 0 {
+		keys := make([]string, 0, len(headers))
+		for k := range headers {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			v := strings.ReplaceAll(strings.ReplaceAll(headers[k], "\r", ""), "\n", "")
+			kClean := strings.ReplaceAll(strings.ReplaceAll(k, "\r", ""), "\n", "")
+			if kClean != "" && v != "" {
+				msg.WriteString(fmt.Sprintf("%s: %s\r\n", kClean, v))
+			}
+		}
+	}
 	msg.WriteString("MIME-Version: 1.0\r\n")
 
 	if len(attachments) > 0 {
