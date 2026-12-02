@@ -246,6 +246,7 @@ type mockActivityRepo struct {
 	events     map[string]struct {
 		userID   uuid.UUID
 		kind     string
+		refID    *uuid.UUID
 		localDay string
 		xp       int16
 	}
@@ -259,6 +260,7 @@ func newMockActivityRepo() *mockActivityRepo {
 		events: make(map[string]struct {
 			userID   uuid.UUID
 			kind     string
+			refID    *uuid.UUID
 			localDay string
 			xp       int16
 		}),
@@ -291,17 +293,32 @@ func (m *mockActivityRepo) InsertFreezeDays(_ context.Context, userID uuid.UUID,
 	return nil
 }
 
-func (m *mockActivityRepo) InsertEventIfNotExists(_ context.Context, _ uuid.UUID, userID uuid.UUID, kind string, _ *uuid.UUID, xp int16, localDay time.Time, idempotencyKey string, _ time.Time) (bool, error) {
+func (m *mockActivityRepo) HasEventByKindAndRef(_ context.Context, userID uuid.UUID, kind string, refID uuid.UUID) (bool, error) {
+	for _, e := range m.events {
+		if e.userID == userID && e.kind == kind && e.refID != nil && *e.refID == refID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *mockActivityRepo) InsertEventIfNotExists(_ context.Context, _ uuid.UUID, userID uuid.UUID, kind string, refID *uuid.UUID, xp int16, localDay time.Time, idempotencyKey string, _ time.Time) (bool, error) {
 	k := userID.String() + "|" + idempotencyKey
 	if _, exists := m.events[k]; exists {
 		return false, nil
 	}
+	var copiedRef *uuid.UUID
+	if refID != nil {
+		id := *refID
+		copiedRef = &id
+	}
 	m.events[k] = struct {
 		userID   uuid.UUID
 		kind     string
+		refID    *uuid.UUID
 		localDay string
 		xp       int16
-	}{userID: userID, kind: kind, localDay: dateOnly(localDay).Format("2006-01-02"), xp: xp}
+	}{userID: userID, kind: kind, refID: copiedRef, localDay: dateOnly(localDay).Format("2006-01-02"), xp: xp}
 	return true, nil
 }
 
@@ -565,6 +582,121 @@ func TestActivityServiceAndHandlerHeatmap(t *testing.T) {
 		}
 		if body.Data.Days != 365 || body.Data.StartDate != "2025-05-11" || body.Data.EndDate != "2026-05-10" {
 			t.Fatalf("unexpected 365-day range: %+v", body.Data)
+		}
+	})
+}
+
+func TestActivityServiceRecordOncePerRef(t *testing.T) {
+	repo := newMockActivityRepo()
+	userID := uuid.New()
+	repo.settings[userID] = UserSettings{Timezone: "Asia/Jakarta", DailyXPGoal: 20}
+
+	now := time.Date(2026, 5, 10, 10, 0, 0, 0, time.UTC)
+	svc := &service{repo: repo, clock: func() time.Time { return now }}
+
+	t.Run("requires non-nil RefID", func(t *testing.T) {
+		if _, err := svc.Record(context.Background(), RecordInput{
+			UserID:     userID,
+			Kind:       KindLessonComplete,
+			XP:         XPLessonComplete,
+			OncePerRef: true,
+		}); err != ErrInvalidRefID {
+			t.Fatalf("nil RefID err = %v; want %v", err, ErrInvalidRefID)
+		}
+
+		nilID := uuid.Nil
+		if _, err := svc.Record(context.Background(), RecordInput{
+			UserID:     userID,
+			Kind:       KindLessonComplete,
+			RefID:      &nilID,
+			XP:         XPLessonComplete,
+			OncePerRef: true,
+		}); err != ErrInvalidRefID {
+			t.Fatalf("uuid.Nil RefID err = %v; want %v", err, ErrInvalidRefID)
+		}
+	})
+
+	t.Run("awards XP once per lifetime across days", func(t *testing.T) {
+		lessonID := uuid.New()
+		r1, err := svc.Record(context.Background(), RecordInput{
+			UserID:     userID,
+			Kind:       KindLessonComplete,
+			RefID:      &lessonID,
+			XP:         XPLessonComplete,
+			OncePerRef: true,
+		})
+		if err != nil {
+			t.Fatalf("first Record() error = %v", err)
+		}
+		if !r1.Recorded || r1.XPAwarded != 10 || r1.TodayXP != 10 || r1.CurrentStreak != 1 {
+			t.Fatalf("unexpected r1: %+v", r1)
+		}
+		expectedKey := userID.String() + "|lesson_complete:" + lessonID.String()
+		if _, ok := repo.events[expectedKey]; !ok {
+			t.Fatalf("expected lifetime key %q in events", expectedKey)
+		}
+
+		// Same day retry -> 0 XP
+		r2, err := svc.Record(context.Background(), RecordInput{
+			UserID:     userID,
+			Kind:       KindLessonComplete,
+			RefID:      &lessonID,
+			XP:         XPLessonComplete,
+			OncePerRef: true,
+		})
+		if err != nil {
+			t.Fatalf("same-day Record() error = %v", err)
+		}
+		if r2.Recorded || r2.XPAwarded != 0 || r2.TodayXP != 10 {
+			t.Fatalf("unexpected r2: %+v", r2)
+		}
+
+		// Next day -> still 0 XP
+		now = now.Add(24 * time.Hour)
+		r3, err := svc.Record(context.Background(), RecordInput{
+			UserID:     userID,
+			Kind:       KindLessonComplete,
+			RefID:      &lessonID,
+			XP:         XPLessonComplete,
+			OncePerRef: true,
+		})
+		if err != nil {
+			t.Fatalf("next-day Record() error = %v", err)
+		}
+		if r3.Recorded || r3.XPAwarded != 0 || r3.TodayXP != 0 {
+			t.Fatalf("unexpected r3: %+v", r3)
+		}
+	})
+
+	t.Run("legacy daily-key row blocks duplicate lifetime XP", func(t *testing.T) {
+		legacyLessonID := uuid.New()
+		_, err := repo.InsertEventIfNotExists(
+			context.Background(),
+			uuid.New(),
+			userID,
+			KindLessonComplete,
+			&legacyLessonID,
+			XPLessonComplete,
+			time.Date(2026, 5, 9, 0, 0, 0, 0, time.UTC),
+			"lesson_complete:"+legacyLessonID.String()+":2026-05-09",
+			time.Date(2026, 5, 9, 10, 0, 0, 0, time.UTC),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		res, err := svc.Record(context.Background(), RecordInput{
+			UserID:     userID,
+			Kind:       KindLessonComplete,
+			RefID:      &legacyLessonID,
+			XP:         XPLessonComplete,
+			OncePerRef: true,
+		})
+		if err != nil {
+			t.Fatalf("legacy Record() error = %v", err)
+		}
+		if res.Recorded || res.XPAwarded != 0 {
+			t.Fatalf("expected legacy row to block XP, got %+v", res)
 		}
 	})
 }

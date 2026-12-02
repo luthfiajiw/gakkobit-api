@@ -882,6 +882,8 @@ definitions:
     type: object
   internal_question.AttemptResult:
     properties:
+      activity:
+        $ref: '#/definitions/nihon-no-hikari-api_internal_activity.AwardSummary'
       answers:
         items:
           $ref: '#/definitions/internal_question.AnswerResult'
@@ -1885,6 +1887,21 @@ definitions:
         example: true
         type: boolean
     type: object
+  nihon-no-hikari-api_internal_activity.AwardSummary:
+    properties:
+      current_streak:
+        example: 3
+        type: integer
+      daily_xp_goal:
+        example: 50
+        type: integer
+      today_xp:
+        example: 30
+        type: integer
+      xp_awarded:
+        example: 10
+        type: integer
+    type: object
   nihon-no-hikari-api_internal_course_model.Course:
     properties:
       description:
@@ -1982,6 +1999,8 @@ definitions:
     type: object
   nihon-no-hikari-api_internal_course_model.LessonProgress:
     properties:
+      activity:
+        $ref: '#/definitions/nihon-no-hikari-api_internal_activity.AwardSummary'
       completed_at:
         type: string
       lesson_id:

@@ -19,6 +19,7 @@ type Repository interface {
 	EnsureAndLockStreak(ctx context.Context, userID uuid.UUID) (StreakState, error)
 	UpdateStreak(ctx context.Context, userID uuid.UUID, state StreakState) error
 	InsertFreezeDays(ctx context.Context, userID uuid.UUID, days []time.Time) error
+	HasEventByKindAndRef(ctx context.Context, userID uuid.UUID, kind string, refID uuid.UUID) (bool, error)
 	InsertEventIfNotExists(ctx context.Context, id uuid.UUID, userID uuid.UUID, kind string, refID *uuid.UUID, xp int16, localDay time.Time, idempotencyKey string, createdAt time.Time) (bool, error)
 	SumTodayXP(ctx context.Context, userID uuid.UUID, localDay time.Time) (int, error)
 	ListHeatmapEntries(ctx context.Context, userID uuid.UUID, startDate, endDate time.Time) ([]HeatmapEntry, error)
@@ -119,6 +120,18 @@ func (r *dbRepository) InsertFreezeDays(ctx context.Context, userID uuid.UUID, d
 		}
 	}
 	return nil
+}
+
+func (r *dbRepository) HasEventByKindAndRef(ctx context.Context, userID uuid.UUID, kind string, refID uuid.UUID) (bool, error) {
+	var exists bool
+	err := r.q.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM activity_events
+			WHERE user_id = $1 AND kind = $2 AND ref_id = $3
+		)
+	`, userID, kind, refID).Scan(&exists)
+	return exists, err
 }
 
 func (r *dbRepository) InsertEventIfNotExists(ctx context.Context, id uuid.UUID, userID uuid.UUID, kind string, refID *uuid.UUID, xp int16, localDay time.Time, idempotencyKey string, createdAt time.Time) (bool, error) {

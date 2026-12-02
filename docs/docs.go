@@ -6981,6 +6981,9 @@ const docTemplate = `{
         "internal_question.AttemptResult": {
             "type": "object",
             "properties": {
+                "activity": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_internal_activity.AwardSummary"
+                },
                 "answers": {
                     "type": "array",
                     "items": {
@@ -8473,6 +8476,27 @@ const docTemplate = `{
                 }
             }
         },
+        "nihon-no-hikari-api_internal_activity.AwardSummary": {
+            "type": "object",
+            "properties": {
+                "current_streak": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "daily_xp_goal": {
+                    "type": "integer",
+                    "example": 50
+                },
+                "today_xp": {
+                    "type": "integer",
+                    "example": 30
+                },
+                "xp_awarded": {
+                    "type": "integer",
+                    "example": 10
+                }
+            }
+        },
         "nihon-no-hikari-api_internal_course_model.Course": {
             "type": "object",
             "properties": {
@@ -8622,6 +8646,9 @@ const docTemplate = `{
         "nihon-no-hikari-api_internal_course_model.LessonProgress": {
             "type": "object",
             "properties": {
+                "activity": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_internal_activity.AwardSummary"
+                },
                 "completed_at": {
                     "type": "string"
                 },

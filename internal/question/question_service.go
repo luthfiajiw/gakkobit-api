@@ -103,16 +103,46 @@ func (s *service) SubmitAttempt(ctx context.Context, questionSetID, attemptID, u
 		return nil, err
 	}
 	if s.activityRecorder != nil {
-		refID := questionSetID
-		if _, recErr := s.activityRecorder.Record(ctx, activity.RecordInput{
+		var summary *activity.AwardSummary
+
+		quizRefID := questionSetID
+		quizRes, recErr := s.activityRecorder.Record(ctx, activity.RecordInput{
 			UserID:          userID,
 			Kind:            activity.KindQuizAttempt,
-			RefID:           &refID,
+			RefID:           &quizRefID,
 			XP:              activity.XPQuizAttempt,
 			DedupByLocalDay: true,
-		}); recErr != nil {
+		})
+		if recErr != nil {
 			slog.Error("failed to record quiz attempt activity", "user_id", userID, "question_set_id", questionSetID, "error", recErr)
+		} else {
+			s := quizRes.AwardSummary()
+			summary = &s
 		}
+
+		if result.LessonStatus == "completed" && result.LessonID != nil && *result.LessonID != uuid.Nil {
+			lessonRefID := *result.LessonID
+			lessonRes, lessonRecErr := s.activityRecorder.Record(ctx, activity.RecordInput{
+				UserID:     userID,
+				Kind:       activity.KindLessonComplete,
+				RefID:      &lessonRefID,
+				XP:         activity.XPLessonComplete,
+				OncePerRef: true,
+			})
+			if lessonRecErr != nil {
+				slog.Error("failed to record lesson completion activity", "user_id", userID, "lesson_id", lessonRefID, "error", lessonRecErr)
+			} else if summary == nil {
+				s := lessonRes.AwardSummary()
+				summary = &s
+			} else {
+				summary.XPAwarded += lessonRes.XPAwarded
+				summary.TodayXP = lessonRes.TodayXP
+				summary.DailyXPGoal = lessonRes.DailyXPGoal
+				summary.CurrentStreak = lessonRes.CurrentStreak
+			}
+		}
+
+		result.Activity = summary
 	}
 	message := "attempt selesai, nilai belum memenuhi syarat kelulusan"
 	if result.LessonStatus == "completed" {

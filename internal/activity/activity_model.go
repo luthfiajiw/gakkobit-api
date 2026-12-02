@@ -34,6 +34,7 @@ var (
 	ErrInvalidKind           = errors.New("jenis aktivitas tidak valid")
 	ErrInvalidXP             = errors.New("nilai XP tidak boleh negatif")
 	ErrInvalidIdempotencyKey = errors.New("idempotency key wajib diisi")
+	ErrInvalidRefID          = errors.New("ref_id wajib diisi untuk aktivitas sekali seumur hidup")
 	ErrInvalidHeatmapDays    = errors.New("parameter days harus berupa bilangan bulat antara 1 sampai 365")
 )
 
@@ -44,6 +45,7 @@ type RecordInput struct {
 	XP              int16
 	IdempotencyKey  string
 	DedupByLocalDay bool
+	OncePerRef      bool
 	OccurredAt      time.Time
 }
 
@@ -53,6 +55,22 @@ type RecordResult struct {
 	TodayXP       int   `json:"today_xp"`
 	DailyXPGoal   int   `json:"daily_xp_goal"`
 	CurrentStreak int   `json:"current_streak"`
+}
+
+type AwardSummary struct {
+	XPAwarded     int16 `json:"xp_awarded" example:"10"`
+	TodayXP       int   `json:"today_xp" example:"30"`
+	DailyXPGoal   int   `json:"daily_xp_goal" example:"50"`
+	CurrentStreak int   `json:"current_streak" example:"3"`
+}
+
+func (r RecordResult) AwardSummary() AwardSummary {
+	return AwardSummary{
+		XPAwarded:     r.XPAwarded,
+		TodayXP:       r.TodayXP,
+		DailyXPGoal:   r.DailyXPGoal,
+		CurrentStreak: r.CurrentStreak,
+	}
 }
 
 type Recorder interface {

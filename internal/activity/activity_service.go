@@ -55,8 +55,11 @@ func (s *service) Record(ctx context.Context, input RecordInput) (RecordResult, 
 	if input.XP < 0 {
 		return RecordResult{}, ErrInvalidXP
 	}
+	if input.OncePerRef && (input.RefID == nil || *input.RefID == uuid.Nil) {
+		return RecordResult{}, ErrInvalidRefID
+	}
 	keyBase := strings.TrimSpace(input.IdempotencyKey)
-	if !input.DedupByLocalDay && keyBase == "" {
+	if !input.OncePerRef && !input.DedupByLocalDay && keyBase == "" {
 		return RecordResult{}, ErrInvalidIdempotencyKey
 	}
 
@@ -73,10 +76,21 @@ func (s *service) Record(ctx context.Context, input RecordInput) (RecordResult, 
 		}
 
 		localDay, _, _ := LocalDay(occurredAt, settings.Timezone)
-		localDayStr := localDay.Format("2006-01-02")
+
+		// Lock user_streaks before checking/inserting events to match GetToday/GetHeatmap lock order
+		// and serialize concurrent OncePerRef claims for the same user.
+		state, err := repo.EnsureAndLockStreak(ctx, input.UserID)
+		if err != nil {
+			return err
+		}
 
 		idempotencyKey := keyBase
-		if input.DedupByLocalDay {
+		if input.OncePerRef {
+			if idempotencyKey == "" {
+				idempotencyKey = fmt.Sprintf("%s:%s", input.Kind, input.RefID.String())
+			}
+		} else if input.DedupByLocalDay {
+			localDayStr := localDay.Format("2006-01-02")
 			if keyBase != "" {
 				idempotencyKey = fmt.Sprintf("%s:%s", keyBase, localDayStr)
 			} else {
@@ -88,24 +102,30 @@ func (s *service) Record(ctx context.Context, input RecordInput) (RecordResult, 
 			}
 		}
 
-		recorded, err := repo.InsertEventIfNotExists(
-			ctx,
-			uuid.New(),
-			input.UserID,
-			input.Kind,
-			input.RefID,
-			input.XP,
-			localDay,
-			idempotencyKey,
-			occurredAt,
-		)
-		if err != nil {
-			return err
+		alreadyExists := false
+		if input.OncePerRef {
+			alreadyExists, err = repo.HasEventByKindAndRef(ctx, input.UserID, input.Kind, *input.RefID)
+			if err != nil {
+				return err
+			}
 		}
 
-		state, err := repo.EnsureAndLockStreak(ctx, input.UserID)
-		if err != nil {
-			return err
+		recorded := false
+		if !alreadyExists {
+			recorded, err = repo.InsertEventIfNotExists(
+				ctx,
+				uuid.New(),
+				input.UserID,
+				input.Kind,
+				input.RefID,
+				input.XP,
+				localDay,
+				idempotencyKey,
+				occurredAt,
+			)
+			if err != nil {
+				return err
+			}
 		}
 
 		hasNewActivity := recorded && input.Kind != KindBackfill

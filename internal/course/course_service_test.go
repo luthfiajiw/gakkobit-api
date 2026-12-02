@@ -3,6 +3,7 @@ package course
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -231,12 +232,27 @@ func TestProgressHandlersMapModuleSynchronizationConflicts(t *testing.T) {
 }
 
 type activityRecorderStub struct {
-	calls []activity.RecordInput
+	calls  []activity.RecordInput
+	result activity.RecordResult
+	err    error
 }
 
 func (s *activityRecorderStub) Record(_ context.Context, input activity.RecordInput) (activity.RecordResult, error) {
 	s.calls = append(s.calls, input)
-	return activity.RecordResult{Recorded: true, XPAwarded: input.XP}, nil
+	if s.err != nil {
+		return activity.RecordResult{}, s.err
+	}
+	res := s.result
+	if res == (activity.RecordResult{}) {
+		res = activity.RecordResult{
+			Recorded:      true,
+			XPAwarded:     input.XP,
+			TodayXP:       int(input.XP),
+			DailyXPGoal:   20,
+			CurrentStreak: 1,
+		}
+	}
+	return res, nil
 }
 
 func TestUpsertLessonProgressRecordsActivityOnlyOnCompleted(t *testing.T) {
@@ -251,22 +267,63 @@ func TestUpsertLessonProgressRecordsActivityOnlyOnCompleted(t *testing.T) {
 		upsertLessonResult: &model.LessonProgress{UserID: userID, LessonID: lessonID, Status: model.StatusInProgress},
 	}
 	svc := NewService(nil, repo, nil, recorder)
-	if _, err := svc.UpsertLessonProgress(context.Background(), lessonID, userID, model.UpsertLessonProgressRequest{Status: &inProgress}); err != nil {
+	respInProgress, err := svc.UpsertLessonProgress(context.Background(), lessonID, userID, model.UpsertLessonProgressRequest{Status: &inProgress})
+	if err != nil {
 		t.Fatalf("in_progress error = %v", err)
 	}
 	if len(recorder.calls) != 0 {
 		t.Fatalf("expected 0 activity calls for in_progress, got %d", len(recorder.calls))
 	}
+	if respInProgress.Data.Activity != nil {
+		t.Fatalf("expected nil activity for in_progress, got %+v", respInProgress.Data.Activity)
+	}
 
+	recorder.result = activity.RecordResult{
+		Recorded:      true,
+		XPAwarded:     activity.XPLessonComplete,
+		TodayXP:       30,
+		DailyXPGoal:   50,
+		CurrentStreak: 3,
+	}
 	repo.upsertLessonResult = &model.LessonProgress{UserID: userID, LessonID: lessonID, Status: model.StatusCompleted}
-	if _, err := svc.UpsertLessonProgress(context.Background(), lessonID, userID, model.UpsertLessonProgressRequest{Status: &completed}); err != nil {
+	respCompleted, err := svc.UpsertLessonProgress(context.Background(), lessonID, userID, model.UpsertLessonProgressRequest{Status: &completed})
+	if err != nil {
 		t.Fatalf("completed error = %v", err)
 	}
 	if len(recorder.calls) != 1 {
 		t.Fatalf("expected 1 activity call for completed, got %d", len(recorder.calls))
 	}
 	call := recorder.calls[0]
-	if call.UserID != userID || call.Kind != activity.KindLessonComplete || call.XP != activity.XPLessonComplete || !call.DedupByLocalDay || call.RefID == nil || *call.RefID != lessonID {
+	if call.UserID != userID || call.Kind != activity.KindLessonComplete || call.XP != activity.XPLessonComplete || !call.OncePerRef || call.DedupByLocalDay || call.RefID == nil || *call.RefID != lessonID {
 		t.Fatalf("unexpected activity record input: %+v", call)
+	}
+	if respCompleted.Data.Activity == nil {
+		t.Fatal("expected activity summary on completed response")
+	}
+	if respCompleted.Data.Activity.XPAwarded != 10 || respCompleted.Data.Activity.TodayXP != 30 || respCompleted.Data.Activity.DailyXPGoal != 50 || respCompleted.Data.Activity.CurrentStreak != 3 {
+		t.Fatalf("unexpected activity summary: %+v", respCompleted.Data.Activity)
+	}
+}
+
+func TestUpsertLessonProgressSucceedsWhenActivityRecordFails(t *testing.T) {
+	lessonID := uuid.New()
+	userID := uuid.New()
+	completed := model.StatusCompleted
+
+	recorder := &activityRecorderStub{err: errors.New("activity unavailable")}
+	repo := &lessonProgressRepositoryStub{
+		upsertLessonResult: &model.LessonProgress{UserID: userID, LessonID: lessonID, Status: model.StatusCompleted},
+	}
+	svc := NewService(nil, repo, nil, recorder)
+
+	resp, err := svc.UpsertLessonProgress(context.Background(), lessonID, userID, model.UpsertLessonProgressRequest{Status: &completed})
+	if err != nil {
+		t.Fatalf("expected nil error when activity fails, got %v", err)
+	}
+	if !resp.Success || resp.Data.Status != model.StatusCompleted {
+		t.Fatalf("unexpected response: %+v", resp)
+	}
+	if resp.Data.Activity != nil {
+		t.Fatalf("expected nil activity when record fails, got %+v", resp.Data.Activity)
 	}
 }

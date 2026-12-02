@@ -991,6 +991,7 @@ func (r *dbRepository) SubmitAttempt(ctx context.Context, questionSetID, attempt
 
 	result := &AttemptResult{
 		AttemptID:    attemptID,
+		LessonID:     lessonID,
 		Score:        score,
 		EarnedPoints: int16(earnedPoints),
 		TotalPoints:  int16(totalPoints),

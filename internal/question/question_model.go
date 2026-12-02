@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"nihon-no-hikari-api/internal/activity"
 	"nihon-no-hikari-api/pkg/kanastroke"
 
 	"github.com/google/uuid"
@@ -194,17 +195,19 @@ type SkillResult struct {
 }
 
 type AttemptResult struct {
-	AttemptID    uuid.UUID      `json:"attempt_id"`
-	Score        int16          `json:"score"`
-	EarnedPoints int16          `json:"earned_points"`
-	TotalPoints  int16          `json:"total_points"`
-	PassingScore int16          `json:"passing_score"`
-	IsPassed     bool           `json:"is_passed"`
-	LessonStatus string         `json:"lesson_status,omitempty"`
-	ModuleStatus string         `json:"module_status,omitempty"`
-	SubmittedAt  time.Time      `json:"submitted_at"`
-	Skills       []SkillResult  `json:"skills"`
-	Answers      []AnswerResult `json:"answers"`
+	AttemptID    uuid.UUID              `json:"attempt_id"`
+	LessonID     *uuid.UUID             `json:"-"`
+	Score        int16                  `json:"score"`
+	EarnedPoints int16                  `json:"earned_points"`
+	TotalPoints  int16                  `json:"total_points"`
+	PassingScore int16                  `json:"passing_score"`
+	IsPassed     bool                   `json:"is_passed"`
+	LessonStatus string                 `json:"lesson_status,omitempty"`
+	ModuleStatus string                 `json:"module_status,omitempty"`
+	SubmittedAt  time.Time              `json:"submitted_at"`
+	Skills       []SkillResult          `json:"skills"`
+	Answers      []AnswerResult         `json:"answers"`
+	Activity     *activity.AwardSummary `json:"activity,omitempty"`
 }
 
 type SubmitAttemptResponse struct {

@@ -117,3 +117,157 @@ func TestActivityMigrationAndDatabase(t *testing.T) {
 	testdb.Migrate(t, pool, 21, "down")
 	testdb.Migrate(t, pool, 21, "up")
 }
+
+func TestLessonXPOnceMigrationAndDatabase(t *testing.T) {
+	pool := testdb.New(t, 22)
+	ctx := context.Background()
+
+	userID, _, _, _ := testdb.Fixture(t, pool)
+
+	var moduleID, lessonA uuid.UUID
+	if err := pool.QueryRow(ctx, `SELECT module_id, id FROM lessons LIMIT 1`).Scan(&moduleID, &lessonA); err != nil {
+		t.Fatal(err)
+	}
+	lessonB := uuid.New()
+	lessonC := uuid.New()
+	for idx, l := range []struct {
+		id   uuid.UUID
+		slug string
+	}{
+		{id: lessonB, slug: "lesson-b"},
+		{id: lessonC, slug: "lesson-c"},
+	} {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO lessons (id, module_id, slug, title, order_index, is_entry, is_published, content)
+			VALUES ($1, $2, $3, $3, $4, false, true, '{}')
+		`, l.id, moduleID, l.slug, idx+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 1. Lesson A completed before 04:00 WIB (2026-05-10 20:30 UTC = 2026-05-11 03:30 WIB -> 2026-05-10) without activity_events.
+	completedA := time.Date(2026, 5, 10, 20, 30, 0, 0, time.UTC)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO user_lesson_progress (user_id, lesson_id, status, completed_at, updated_at)
+		VALUES ($1, $2, 'completed', $3, $3)
+	`, userID, lessonA, completedA); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Lesson B completed with legacy daily-key activity_event (10 XP).
+	completedB := time.Date(2026, 5, 10, 12, 0, 0, 0, time.UTC)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO user_lesson_progress (user_id, lesson_id, status, completed_at, updated_at)
+		VALUES ($1, $2, 'completed', $3, $3)
+	`, userID, lessonB, completedB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO activity_events (id, user_id, kind, ref_id, xp, local_day, idempotency_key, created_at)
+		VALUES ($1, $2, 'lesson_complete', $3, 10, '2026-05-10', $4, $5)
+	`, uuid.New(), userID, lessonB, "lesson_complete:"+lessonB.String()+":2026-05-10", completedB); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Lesson C still in_progress.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO user_lesson_progress (user_id, lesson_id, status, updated_at)
+		VALUES ($1, $2, 'in_progress', now())
+	`, userID, lessonC); err != nil {
+		t.Fatal(err)
+	}
+
+	testdb.Migrate(t, pool, 23, "up")
+
+	// Verify Lesson A backfilled with 0 XP and rollover local_day 2026-05-10.
+	var xpA int16
+	var dayA time.Time
+	if err := pool.QueryRow(ctx, `
+		SELECT xp, local_day
+		FROM activity_events
+		WHERE user_id = $1 AND kind = 'lesson_complete' AND idempotency_key = $2
+	`, userID, "lesson_complete:"+lessonA.String()).Scan(&xpA, &dayA); err != nil {
+		t.Fatalf("expected backfill row for lesson A: %v", err)
+	}
+	if xpA != 0 || dayA.Format("2006-01-02") != "2026-05-10" {
+		t.Fatalf("unexpected lesson A backfill: xp=%d day=%s", xpA, dayA.Format("2006-01-02"))
+	}
+
+	// Verify Lesson B did NOT receive a duplicate 0-XP row.
+	var countB int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM activity_events
+		WHERE user_id = $1 AND kind = 'lesson_complete' AND ref_id = $2
+	`, userID, lessonB).Scan(&countB); err != nil {
+		t.Fatal(err)
+	}
+	if countB != 1 {
+		t.Fatalf("expected 1 event for lesson B, got %d", countB)
+	}
+
+	now := time.Date(2026, 5, 11, 10, 0, 0, 0, time.UTC)
+	svc := &service{tx: db.NewTx(pool), repo: NewRepository(pool), clock: func() time.Time { return now }}
+
+	// Recording Lesson A with OncePerRef must return 0 XP.
+	resA, err := svc.Record(ctx, RecordInput{
+		UserID:     userID,
+		Kind:       KindLessonComplete,
+		RefID:      &lessonA,
+		XP:         XPLessonComplete,
+		OncePerRef: true,
+		OccurredAt: now,
+	})
+	if err != nil || resA.Recorded || resA.XPAwarded != 0 {
+		t.Fatalf("lesson A Record should not award XP: res=%+v err=%v", resA, err)
+	}
+
+	// Recording Lesson B on next day with OncePerRef must return 0 XP.
+	resB, err := svc.Record(ctx, RecordInput{
+		UserID:     userID,
+		Kind:       KindLessonComplete,
+		RefID:      &lessonB,
+		XP:         XPLessonComplete,
+		OncePerRef: true,
+		OccurredAt: now,
+	})
+	if err != nil || resB.Recorded || resB.XPAwarded != 0 {
+		t.Fatalf("lesson B Record should not award XP: res=%+v err=%v", resB, err)
+	}
+
+	// Completing Lesson C awards +10 XP once, then 0 XP on next day.
+	resC1, err := svc.Record(ctx, RecordInput{
+		UserID:     userID,
+		Kind:       KindLessonComplete,
+		RefID:      &lessonC,
+		XP:         XPLessonComplete,
+		OncePerRef: true,
+		OccurredAt: now,
+	})
+	if err != nil || !resC1.Recorded || resC1.XPAwarded != 10 {
+		t.Fatalf("lesson C first Record failed: res=%+v err=%v", resC1, err)
+	}
+	resC2, err := svc.Record(ctx, RecordInput{
+		UserID:     userID,
+		Kind:       KindLessonComplete,
+		RefID:      &lessonC,
+		XP:         XPLessonComplete,
+		OncePerRef: true,
+		OccurredAt: now.Add(24 * time.Hour),
+	})
+	if err != nil || resC2.Recorded || resC2.XPAwarded != 0 {
+		t.Fatalf("lesson C repeat Record should not award XP: res=%+v err=%v", resC2, err)
+	}
+
+	// Down migration removes only 0-XP migration rows, preserving real 10-XP rows on B and C.
+	testdb.Migrate(t, pool, 23, "down")
+	var countA, countBAfter, countCAfter int
+	_ = pool.QueryRow(ctx, `SELECT COUNT(*) FROM activity_events WHERE user_id=$1 AND kind='lesson_complete' AND ref_id=$2`, userID, lessonA).Scan(&countA)
+	_ = pool.QueryRow(ctx, `SELECT COUNT(*) FROM activity_events WHERE user_id=$1 AND kind='lesson_complete' AND ref_id=$2`, userID, lessonB).Scan(&countBAfter)
+	_ = pool.QueryRow(ctx, `SELECT COUNT(*) FROM activity_events WHERE user_id=$1 AND kind='lesson_complete' AND ref_id=$2`, userID, lessonC).Scan(&countCAfter)
+	if countA != 0 || countBAfter != 1 || countCAfter != 1 {
+		t.Fatalf("unexpected event counts after down migration: A=%d B=%d C=%d", countA, countBAfter, countCAfter)
+	}
+
+	testdb.Migrate(t, pool, 23, "up")
+}

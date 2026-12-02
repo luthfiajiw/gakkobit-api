@@ -37,14 +37,18 @@ func (s *service) UpsertLessonProgress(ctx context.Context, lessonID, userID uui
 
 	if s.activityRecorder != nil && progress.Status == model.StatusCompleted {
 		refID := lessonID
-		if _, recErr := s.activityRecorder.Record(ctx, activity.RecordInput{
-			UserID:          userID,
-			Kind:            activity.KindLessonComplete,
-			RefID:           &refID,
-			XP:              activity.XPLessonComplete,
-			DedupByLocalDay: true,
-		}); recErr != nil {
+		recRes, recErr := s.activityRecorder.Record(ctx, activity.RecordInput{
+			UserID:     userID,
+			Kind:       activity.KindLessonComplete,
+			RefID:      &refID,
+			XP:         activity.XPLessonComplete,
+			OncePerRef: true,
+		})
+		if recErr != nil {
 			slog.Error("failed to record lesson completion activity", "user_id", userID, "lesson_id", lessonID, "error", recErr)
+		} else {
+			summary := recRes.AwardSummary()
+			progress.Activity = &summary
 		}
 	}
 
