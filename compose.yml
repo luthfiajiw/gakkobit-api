@@ -20,7 +20,6 @@ services:
       - SUPABASE_URL=${SUPABASE_URL:-}
       - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
       - SUPABASE_KOTOBA_COVER_BUCKET=${SUPABASE_KOTOBA_COVER_BUCKET:-kotoba-covers}
-      - SUPABASE_KOTOBA_AUDIO_BUCKET=${SUPABASE_KOTOBA_AUDIO_BUCKET:-kotoba-audio}
     depends_on:
       db:
         condition: service_healthy

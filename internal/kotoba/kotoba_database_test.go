@@ -20,7 +20,7 @@ func inputFromTopic(t Topic) TopicInput {
 	in := TopicInput{Title: t.Title, Level: t.Level, Category: t.Category, Description: t.Description, OrderIndex: t.OrderIndex, IsActive: *t.IsActive, IsVisible: *t.IsVisible, CoverMediaID: *t.CoverMediaID, Version: *t.Version}
 	for _, w := range t.Vocabulary {
 		id := w.ID
-		in.Vocabulary = append(in.Vocabulary, VocabularyInput{ID: &id, WordFields: w.WordFields, AudioMediaID: w.AudioMediaID})
+		in.Vocabulary = append(in.Vocabulary, VocabularyInput{ID: &id, WordFields: w.WordFields})
 	}
 	return in
 }
@@ -101,40 +101,76 @@ func TestKotobaVocabularyTypeMigrationDatabase(t *testing.T) {
 	testdb.Migrate(t, pool, 15, "up")
 }
 
+func TestKotobaDropAudioMigrationDatabase(t *testing.T) {
+	pool := testdb.New(t, 23)
+	user, cover, audio, topic, word := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	execSQL(t, pool, `INSERT INTO users(id,email,display_name,role) VALUES($1,'drop-audio@example.test','Admin','Admin')`, user)
+	execSQL(t, pool, `INSERT INTO kotoba_media(id,kind,bucket,object_path,mime_type,size_bytes,uploaded_by,status)
+		VALUES
+		($1,'cover','covers','c.png','image/png',10,$3,'ready'),
+		($2,'audio','audio','a.mp3','audio/mpeg',10,$3,'ready')`, cover, audio, user)
+	execSQL(t, pool, `INSERT INTO kotoba_topics(id,level_id,title,category,description,order_index,cover_media_id)
+		VALUES($1,(SELECT id FROM levels WHERE code='N5'),'Audio Drop','Dasar','Desc',1,$2)`, topic, cover)
+	execSQL(t, pool, `INSERT INTO kotoba_vocabularies(id,topic_id,kanji,hiragana,furigana,romaji,translation,example_japanese,example_indonesian,type,order_index,audio_media_id)
+		VALUES($1,$2,'語','ご','[]','go','kata','語。','Kata.','noun',1,$3)`, word, topic, audio)
+
+	testdb.Migrate(t, pool, 24, "up")
+	if n := countSQL(t, pool, `SELECT count(*) FROM information_schema.columns WHERE table_name='kotoba_vocabularies' AND column_name='audio_media_id'`); n != 0 {
+		t.Fatal("audio_media_id column was not dropped")
+	}
+	if n := countSQL(t, pool, `SELECT count(*) FROM kotoba_media WHERE kind='audio'`); n != 0 {
+		t.Fatal("audio rows were not deleted from kotoba_media")
+	}
+	if n := countSQL(t, pool, `SELECT count(*) FROM kotoba_media WHERE id=$1 AND kind='cover'`, cover); n != 1 {
+		t.Fatal("cover row should be preserved")
+	}
+	if _, err := pool.Exec(context.Background(), `INSERT INTO kotoba_media(id,kind,bucket,object_path,mime_type,size_bytes,uploaded_by,status)
+		VALUES($1,'audio','audio','b.mp3','audio/mpeg',10,$2,'ready')`, uuid.New(), user); err == nil {
+		t.Fatal("audio kind should be rejected after migration 24 up")
+	}
+
+	testdb.Migrate(t, pool, 24, "down")
+	if n := countSQL(t, pool, `SELECT count(*) FROM information_schema.columns WHERE table_name='kotoba_vocabularies' AND column_name='audio_media_id'`); n != 1 {
+		t.Fatal("audio_media_id column was not restored by down migration")
+	}
+	execSQL(t, pool, `INSERT INTO kotoba_media(id,kind,bucket,object_path,mime_type,size_bytes,uploaded_by,status)
+		VALUES($1,'audio','audio','restored.mp3','audio/mpeg',10,$2,'ready')`, audio, user)
+
+	testdb.Migrate(t, pool, 24, "up")
+	if n := countSQL(t, pool, `SELECT count(*) FROM kotoba_media WHERE kind='audio'`); n != 0 {
+		t.Fatal("reapplying migration 24 up did not drop audio rows")
+	}
+}
+
 func TestKotobaDatabase(t *testing.T) {
-	pool := testdb.New(t, 15)
+	pool := testdb.New(t, 24)
 	ctx := context.Background()
 	user := uuid.New()
 	execSQL(t, pool, `INSERT INTO users(id,email,display_name,role) VALUES($1,'kotoba@example.test','Kotoba Admin','Admin')`, user)
 	repo := NewRepository(pool)
 	storage := &memoryStorage{enabled: true}
-	svc := NewService(db.NewTx(pool), repo, storage, "covers", "audio")
-	upload := func(kind string) Media {
+	svc := NewService(db.NewTx(pool), repo, storage, "covers")
+	uploadCover := func() Media {
 		t.Helper()
-		name, mime, data := "cover.png", "image/png", pngFixture(t)
-		if kind == "audio" {
-			name, mime, data = "word.mp3", "audio/mpeg", audioFixture(t)
-		}
-		m, err := svc.Upload(ctx, user, kind, name, mime, bytes.NewReader(data))
+		m, err := svc.Upload(ctx, user, "cover", "cover.png", "image/png", bytes.NewReader(pngFixture(t)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return m
 	}
-	cover, audio := upload("cover"), upload("audio")
+	cover := uploadCover()
 	in := validInput()
 	in.CoverMediaID = cover.ID
-	in.Vocabulary[0].AudioMediaID = &audio.ID
 	topic, err := svc.Save(ctx, uuid.Nil, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if *topic.Version != 1 || topic.VocabularyCount != 1 || topic.Vocabulary[0].AudioURL == nil || topic.CoverURL == "" {
+	if *topic.Version != 1 || topic.VocabularyCount != 1 || topic.CoverURL == "" {
 		t.Fatalf("bad created topic: %+v", topic)
 	}
 	originalWord := topic.Vocabulary[0].ID
 
-	t.Run("duplicate reorder preserve IDs and remove audio", func(t *testing.T) {
+	t.Run("duplicate and reorder preserve IDs", func(t *testing.T) {
 		in := inputFromTopic(topic)
 		duplicate := in.Vocabulary[0]
 		duplicate.ID = nil
@@ -142,13 +178,12 @@ func TestKotobaDatabase(t *testing.T) {
 		duplicate.Hiragana = "きょうしつ"
 		duplicate.Furigana = nil
 		in.Vocabulary = append([]VocabularyInput{duplicate}, in.Vocabulary...)
-		in.Vocabulary[1].AudioMediaID = nil
 		updated, err := svc.Save(ctx, topic.ID, in)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if updated.VocabularyCount != 2 || updated.Vocabulary[1].ID != originalWord || updated.Vocabulary[0].ID == originalWord || updated.Vocabulary[0].OrderIndex != 1 || updated.Vocabulary[1].AudioURL != nil {
-			t.Fatal("word identity, order, or null audio not preserved")
+		if updated.VocabularyCount != 2 || updated.Vocabulary[1].ID != originalWord || updated.Vocabulary[0].ID == originalWord || updated.Vocabulary[0].OrderIndex != 1 {
+			t.Fatal("word identity or order not preserved")
 		}
 		topic = updated
 	})
@@ -156,7 +191,7 @@ func TestKotobaDatabase(t *testing.T) {
 		in := inputFromTopic(topic)
 		in.Title = "Must not persist"
 		badID := uuid.New()
-		in.Vocabulary[0].AudioMediaID = &badID
+		in.CoverMediaID = badID
 		if _, err := svc.Save(ctx, topic.ID, in); err == nil {
 			t.Fatal("unknown media accepted")
 		}
@@ -169,12 +204,7 @@ func TestKotobaDatabase(t *testing.T) {
 		if _, err := svc.Save(ctx, topic.ID, in); err == nil {
 			t.Fatal("foreign vocabulary ID accepted")
 		}
-		in = inputFromTopic(topic)
-		in.CoverMediaID = audio.ID
-		if _, err := svc.Save(ctx, topic.ID, in); err == nil {
-			t.Fatal("audio accepted as cover")
-		}
-		pending := upload("cover")
+		pending := uploadCover()
 		execSQL(t, pool, `UPDATE kotoba_media SET status='uploading' WHERE id=$1`, pending.ID)
 		in = inputFromTopic(topic)
 		in.CoverMediaID = pending.ID
@@ -259,7 +289,7 @@ func TestKotobaDatabase(t *testing.T) {
 				if !active && !errors.Is(err, ErrNotFound) {
 					t.Fatal("inactive topic accessible")
 				}
-				if active && (err != nil || detail.Version != nil || detail.CoverMediaID != nil || detail.Vocabulary[0].AudioMediaID != nil) {
+				if active && (err != nil || detail.Version != nil || detail.CoverMediaID != nil) {
 					t.Fatal("student projection/access incorrect")
 				}
 			}
@@ -281,12 +311,11 @@ func TestKotobaDatabase(t *testing.T) {
 	t.Run("shared media retained after replacement and deletion", func(t *testing.T) {
 		secondInput := validInput()
 		secondInput.CoverMediaID = cover.ID
-		secondInput.Vocabulary[0].AudioMediaID = &audio.ID
 		second, err := svc.Save(ctx, uuid.Nil, secondInput)
 		if err != nil {
 			t.Fatal(err)
 		}
-		replacement := upload("cover")
+		replacement := uploadCover()
 		in := inputFromTopic(topic)
 		in.CoverMediaID = replacement.ID
 		in.Vocabulary = in.Vocabulary[:1]
@@ -303,14 +332,14 @@ func TestKotobaDatabase(t *testing.T) {
 		if n := countSQL(t, pool, `SELECT count(*) FROM kotoba_vocabularies WHERE topic_id=$1`, topic.ID); n != 0 {
 			t.Fatal("word cascade failed")
 		}
-		if n := countSQL(t, pool, `SELECT count(*) FROM kotoba_media WHERE id=ANY($1::uuid[]) AND cleanup_after IS NULL`, uuidStrings([]uuid.UUID{cover.ID, audio.ID})); n != 2 {
+		if n := countSQL(t, pool, `SELECT count(*) FROM kotoba_media WHERE id=$1 AND cleanup_after IS NULL`, cover.ID); n != 1 {
 			t.Fatal("shared media incorrectly scheduled")
 		}
 		execSQL(t, pool, `UPDATE kotoba_media SET cleanup_after=now()-interval '1 second' WHERE cleanup_after IS NOT NULL`)
 		if err := svc.Cleanup(ctx, time.Now().Add(time.Second)); err != nil {
 			t.Fatal(err)
 		}
-		if n := countSQL(t, pool, `SELECT count(*) FROM kotoba_media WHERE id=ANY($1::uuid[])`, uuidStrings([]uuid.UUID{cover.ID, audio.ID})); n != 2 {
+		if n := countSQL(t, pool, `SELECT count(*) FROM kotoba_media WHERE id=$1`, cover.ID); n != 1 {
 			t.Fatal("shared files deleted")
 		}
 		if err := svc.Delete(ctx, second.ID); err != nil {
@@ -340,7 +369,7 @@ func TestKotobaDatabase(t *testing.T) {
 		if err := repo.RetryCleanup(ctx, claim.ID, time.Now().Add(-time.Second)); err != nil {
 			t.Fatal(err)
 		}
-		if err := NewService(db.NewTx(pool), NewRepository(pool), storage, "covers", "audio").Cleanup(ctx, time.Now()); err != nil {
+		if err := NewService(db.NewTx(pool), NewRepository(pool), storage, "covers").Cleanup(ctx, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		if n := countSQL(t, pool, `SELECT count(*) FROM kotoba_media WHERE id=$1`, claim.ID); n != 0 {
@@ -348,7 +377,7 @@ func TestKotobaDatabase(t *testing.T) {
 		}
 	})
 	t.Run("simultaneous cleanup claims are exclusive", func(t *testing.T) {
-		m := upload("cover")
+		m := uploadCover()
 		execSQL(t, pool, `UPDATE kotoba_media SET cleanup_after=now()-interval '1 second' WHERE id=$1`, m.ID)
 		// Remove leftover leases so only the new object is eligible.
 		execSQL(t, pool, `UPDATE kotoba_media SET retry_after=now()+interval '1 hour' WHERE id<>$1`, m.ID)
@@ -382,7 +411,7 @@ func TestKotobaDatabase(t *testing.T) {
 		}
 	})
 	t.Run("remote deletion failure persists retry state", func(t *testing.T) {
-		m := upload("cover")
+		m := uploadCover()
 		execSQL(t, pool, `UPDATE kotoba_media SET cleanup_after=now()-interval '1 second' WHERE id=$1`, m.ID)
 		execSQL(t, pool, `UPDATE kotoba_media SET retry_after=now()+interval '1 hour' WHERE id<>$1`, m.ID)
 		storage.deleteErr = errors.New("temporary storage outage")
@@ -393,7 +422,7 @@ func TestKotobaDatabase(t *testing.T) {
 			t.Fatal("retry state was not durable")
 		}
 		storage.deleteErr = nil
-		if err := NewService(db.NewTx(pool), NewRepository(pool), storage, "covers", "audio").Cleanup(ctx, time.Now().Add(10*time.Minute)); err != nil {
+		if err := NewService(db.NewTx(pool), NewRepository(pool), storage, "covers").Cleanup(ctx, time.Now().Add(10*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
 		if n := countSQL(t, pool, `SELECT count(*) FROM kotoba_media WHERE id=$1`, m.ID); n != 0 {
@@ -401,13 +430,12 @@ func TestKotobaDatabase(t *testing.T) {
 		}
 	})
 	t.Run("paginated total and out-of-range fallback", func(t *testing.T) {
-		c := upload("cover")
+		c := uploadCover()
 		for i := range 2 {
 			in := validInput()
 			in.Title = "Paginated Topic " + string(rune('A'+i))
 			in.OrderIndex = 100 + i
 			in.CoverMediaID = c.ID
-			in.Vocabulary[0].AudioMediaID = nil
 			if _, err := svc.Save(ctx, uuid.Nil, in); err != nil {
 				t.Fatal(err)
 			}

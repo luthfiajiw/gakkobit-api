@@ -33,7 +33,6 @@ func TestTopicValidation(t *testing.T) {
 		{name: "legacy type label", field: "vocabulary.0.type", change: func(v *TopicInput) { v.Vocabulary[0].Type = "Kata Benda" }},
 		{name: "furigana mismatch", field: "vocabulary.0.furigana", change: func(v *TopicInput) { v.Vocabulary[0].Furigana = []Furigana{{Text: "学"}} }},
 		{name: "empty segment", field: "vocabulary.0.furigana", change: func(v *TopicInput) { v.Vocabulary[0].Furigana = []Furigana{{Text: "学校"}, {Text: ""}} }},
-		{name: "zero audio", field: "vocabulary.0.audio_media_id", change: func(v *TopicInput) { id := uuid.Nil; v.Vocabulary[0].AudioMediaID = &id }},
 		{name: "id on create", field: "vocabulary.0.id", change: func(v *TopicInput) { id := uuid.New(); v.Vocabulary[0].ID = &id }},
 		{name: "missing version", field: "version", update: true, change: func(v *TopicInput) {}},
 		{name: "duplicate ids", field: "vocabulary.1.id", update: true, change: func(v *TopicInput) {

@@ -24,7 +24,7 @@ func execSQL(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 }
 
 func TestSRSDatabaseEndToEnd(t *testing.T) {
-	pool := testdb.New(t, 21)
+	pool := testdb.New(t, 24)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -109,7 +109,7 @@ func TestSRSDatabaseEndToEnd(t *testing.T) {
 
 	// 4. Editing a word via kotoba.Repository.Save preserves SRS card progress and review logs!
 	kotobaRepo := kotoba.NewRepository(pool)
-	kotobaSvc := kotoba.NewService(tx, kotobaRepo, supabasestorage.New("", "", nil), "covers", "audio")
+	kotobaSvc := kotoba.NewService(tx, kotobaRepo, supabasestorage.New("", "", nil), "covers")
 	topicDetail, err := kotobaRepo.Get(ctx, topicID, true)
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +131,7 @@ func TestSRSDatabaseEndToEnd(t *testing.T) {
 		if id == word1 {
 			fields.Translation = "air minum"
 		}
-		editInput.Vocabulary = append(editInput.Vocabulary, kotoba.VocabularyInput{ID: &id, WordFields: fields, AudioMediaID: w.AudioMediaID})
+		editInput.Vocabulary = append(editInput.Vocabulary, kotoba.VocabularyInput{ID: &id, WordFields: fields})
 	}
 	if _, err := kotobaSvc.Save(ctx, topicID, editInput); err != nil {
 		t.Fatalf("kotoba Save edit failed: %v", err)

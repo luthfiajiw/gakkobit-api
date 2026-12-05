@@ -1,4 +1,4 @@
-// Explicit provisioning for the two Kotoba buckets; does not run on API startup.
+// Explicit provisioning for the Kotoba cover bucket; does not run on API startup.
 package main
 
 import (
@@ -19,24 +19,17 @@ func main() {
 	if !client.Enabled() {
 		log.Fatal("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY before provisioning buckets")
 	}
-	cover, audio := os.Getenv("SUPABASE_KOTOBA_COVER_BUCKET"), os.Getenv("SUPABASE_KOTOBA_AUDIO_BUCKET")
+	cover := os.Getenv("SUPABASE_KOTOBA_COVER_BUCKET")
 	if cover == "" {
 		cover = "kotoba-covers"
-	}
-	if audio == "" {
-		audio = "kotoba-audio"
-	}
-	if cover == audio {
-		log.Fatal("Cover and audio must use different buckets")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	err := client.EnsureBuckets(ctx, []supabasestorage.Bucket{
 		{ID: cover, Name: cover, Public: true, FileSizeLimit: kotoba.MaxCoverBytes, AllowedMIMETypes: []string{"image/png", "image/jpeg"}},
-		{ID: audio, Name: audio, Public: true, FileSizeLimit: kotoba.MaxAudioBytes, AllowedMIMETypes: []string{"audio/mpeg"}},
 	})
 	if err != nil {
 		log.Fatalf("Bucket setup failed: %v", err)
 	}
-	log.Print("Kotoba public buckets and upload limits are configured")
+	log.Print("Kotoba public cover bucket and upload limits are configured")
 }

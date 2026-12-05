@@ -32,25 +32,20 @@ type Operations interface {
 	Upload(context.Context, uuid.UUID, string, string, string, io.Reader) (Media, error)
 }
 type Service struct {
-	tx                       db.WithTx
-	repo                     Repository
-	storage                  Storage
-	coverBucket, audioBucket string
+	tx          db.WithTx
+	repo        Repository
+	storage     Storage
+	coverBucket string
 }
 
-func NewService(tx db.WithTx, repo Repository, storage Storage, coverBucket, audioBucket string) *Service {
-	return &Service{tx: tx, repo: repo, storage: storage, coverBucket: coverBucket, audioBucket: audioBucket}
+func NewService(tx db.WithTx, repo Repository, storage Storage, coverBucket string) *Service {
+	return &Service{tx: tx, repo: repo, storage: storage, coverBucket: coverBucket}
 }
 
 func hasMedia(topics []Topic) bool {
 	for i := range topics {
 		if topics[i].CoverBucket != "" && topics[i].CoverPath != "" {
 			return true
-		}
-		for j := range topics[i].Vocabulary {
-			if topics[i].Vocabulary[j].AudioBucket != "" && topics[i].Vocabulary[j].AudioPath != "" {
-				return true
-			}
 		}
 	}
 	return false
@@ -66,16 +61,6 @@ func (s *Service) present(topics []Topic, admin bool) error {
 		t.CoverURL, t.MediaURLsExpiresAt = s.storage.PublicURL(t.CoverBucket, t.CoverPath), nil
 		if !admin {
 			t.IsActive, t.IsVisible, t.Version, t.CoverMediaID = nil, nil, nil, nil
-		}
-		for j := range t.Vocabulary {
-			w := &t.Vocabulary[j]
-			w.AudioURL = nil
-			if u := s.storage.PublicURL(w.AudioBucket, w.AudioPath); u != "" {
-				w.AudioURL = &u
-			}
-			if !admin {
-				w.AudioMediaID = nil
-			}
 		}
 	}
 	return nil
@@ -163,12 +148,6 @@ func (s *Service) Save(ctx context.Context, id uuid.UUID, in TopicInput) (Topic,
 		requested[in.CoverMediaID] = append(requested[in.CoverMediaID], struct{ kind, field string }{"cover", "cover_media_id"})
 		ids := append([]uuid.UUID{}, oldMedia...)
 		ids = append(ids, in.CoverMediaID)
-		for i, w := range in.Vocabulary {
-			if w.AudioMediaID != nil {
-				ids = append(ids, *w.AudioMediaID)
-				requested[*w.AudioMediaID] = append(requested[*w.AudioMediaID], struct{ kind, field string }{"audio", fmt.Sprintf("vocabulary.%d.audio_media_id", i)})
-			}
-		}
 		ids = sortedIDs(ids)
 		for _, mediaID := range ids {
 			m, err := repo.LockMedia(ctx, mediaID)
@@ -226,7 +205,7 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 	})
 }
 func (s *Service) Upload(ctx context.Context, user uuid.UUID, kind, name, contentType string, source io.Reader) (Media, error) {
-	if !s.storage.Enabled() || s.coverBucket == "" || s.audioBucket == "" {
+	if !s.storage.Enabled() || s.coverBucket == "" {
 		return Media{}, ErrUnavailable
 	}
 	data, mime, ext, err := ValidateMedia(kind, name, contentType, source)
@@ -235,9 +214,6 @@ func (s *Service) Upload(ctx context.Context, user uuid.UUID, kind, name, conten
 	}
 	m := Media{ID: uuid.New(), Kind: kind, MIMEType: mime, SizeBytes: int64(len(data)), UploadedBy: user, Status: "uploading"}
 	m.Bucket = s.coverBucket
-	if kind == "audio" {
-		m.Bucket = s.audioBucket
-	}
 	m.ObjectPath = m.ID.String() + ext
 	if err := s.repo.InsertMedia(ctx, m); err != nil {
 		return Media{}, err

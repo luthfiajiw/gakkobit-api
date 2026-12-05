@@ -55,9 +55,8 @@ const topicFrom = ` FROM kotoba_topics t JOIN levels l ON l.id=t.level_id JOIN k
 const vocabularyJSON = `(SELECT coalesce(jsonb_agg(jsonb_build_object(
     'id',v.id,'kanji',v.kanji,'hiragana',v.hiragana,'furigana',v.furigana,'romaji',v.romaji,
     'translation',v.translation,'example',jsonb_build_object('japanese',v.example_japanese,'indonesian',v.example_indonesian),
-    'type',v.type,'order_index',v.order_index,'audio_media_id',v.audio_media_id,
-    'audio_bucket',a.bucket,'audio_path',a.object_path) ORDER BY v.order_index),'[]'::jsonb)
-    FROM kotoba_vocabularies v LEFT JOIN kotoba_media a ON a.id=v.audio_media_id WHERE v.topic_id=t.id)`
+    'type',v.type,'order_index',v.order_index) ORDER BY v.order_index),'[]'::jsonb)
+    FROM kotoba_vocabularies v WHERE v.topic_id=t.id)`
 
 func scanTopic(row interface{ Scan(...any) error }) (Topic, error) {
 	return scanTopicRow(row, nil)
@@ -81,22 +80,12 @@ func scanTopicRow(row interface{ Scan(...any) error }, total *int) (Topic, error
 		return t, dbError(err)
 	}
 	t.IsActive, t.IsVisible, t.CoverMediaID, t.Version = &active, &visible, &cover, &version
-	var stored []struct {
-		Vocabulary
-		Bucket *string `json:"audio_bucket"`
-		Path   *string `json:"audio_path"`
-	}
+	var stored []Vocabulary
 	if err := json.Unmarshal(words, &stored); err != nil {
 		return t, err
 	}
-	for _, w := range stored {
-		if w.Bucket != nil {
-			w.Vocabulary.AudioBucket = *w.Bucket
-		}
-		if w.Path != nil {
-			w.Vocabulary.AudioPath = *w.Path
-		}
-		t.Vocabulary = append(t.Vocabulary, w.Vocabulary)
+	if len(stored) > 0 {
+		t.Vocabulary = stored
 	}
 	return t, nil
 }
@@ -162,7 +151,7 @@ func (r *dbRepository) LockTopic(ctx context.Context, id uuid.UUID) (int64, erro
 	return version, dbError(err)
 }
 func (r *dbRepository) TopicMedia(ctx context.Context, id uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := r.q.Query(ctx, `SELECT cover_media_id FROM kotoba_topics WHERE id=$1 UNION SELECT audio_media_id FROM kotoba_vocabularies WHERE topic_id=$1 AND audio_media_id IS NOT NULL`, id)
+	rows, err := r.q.Query(ctx, `SELECT cover_media_id FROM kotoba_topics WHERE id=$1`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -235,9 +224,9 @@ func (r *dbRepository) Save(ctx context.Context, id uuid.UUID, in TopicInput, cr
 		if w.ID != nil {
 			_, err = r.q.Exec(ctx, `UPDATE kotoba_vocabularies
 				SET kanji=$3,hiragana=$4,furigana=$5,romaji=$6,translation=$7,
-				    example_japanese=$8,example_indonesian=$9,type=$10::kotoba_vocabulary_type,order_index=$11,audio_media_id=$12
+				    example_japanese=$8,example_indonesian=$9,type=$10::kotoba_vocabulary_type,order_index=$11
 				WHERE id=$1 AND topic_id=$2`,
-				*w.ID, id, w.Kanji, w.Hiragana, string(furigana), w.Romaji, w.Translation, w.Example.Japanese, w.Example.Indonesian, string(w.Type), i+1, w.AudioMediaID)
+				*w.ID, id, w.Kanji, w.Hiragana, string(furigana), w.Romaji, w.Translation, w.Example.Japanese, w.Example.Indonesian, string(w.Type), i+1)
 			if err != nil {
 				return dbError(err)
 			}
@@ -245,8 +234,8 @@ func (r *dbRepository) Save(ctx context.Context, id uuid.UUID, in TopicInput, cr
 		}
 		wordID := uuid.New()
 		_, err = r.q.Exec(ctx, `INSERT INTO kotoba_vocabularies(id,topic_id,kanji,hiragana,furigana,romaji,translation,
-            example_japanese,example_indonesian,type,order_index,audio_media_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::kotoba_vocabulary_type,$11,$12)`,
-			wordID, id, w.Kanji, w.Hiragana, string(furigana), w.Romaji, w.Translation, w.Example.Japanese, w.Example.Indonesian, string(w.Type), i+1, w.AudioMediaID)
+            example_japanese,example_indonesian,type,order_index) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::kotoba_vocabulary_type,$11)`,
+			wordID, id, w.Kanji, w.Hiragana, string(furigana), w.Romaji, w.Translation, w.Example.Japanese, w.Example.Indonesian, string(w.Type), i+1)
 		if err != nil {
 			return dbError(err)
 		}
@@ -290,8 +279,7 @@ func (r *dbRepository) ScheduleUnused(ctx context.Context, ids []uuid.UUID) erro
 		return nil
 	}
 	_, err := r.q.Exec(ctx, `UPDATE kotoba_media m SET cleanup_after=CASE WHEN
-        EXISTS(SELECT 1 FROM kotoba_topics t WHERE t.cover_media_id=m.id) OR
-        EXISTS(SELECT 1 FROM kotoba_vocabularies v WHERE v.audio_media_id=m.id)
+        EXISTS(SELECT 1 FROM kotoba_topics t WHERE t.cover_media_id=m.id)
 		THEN NULL ELSE coalesce(m.cleanup_after,now()+interval '24 hours') END WHERE m.id=ANY($1::uuid[])`, uuidStrings(ids))
 	return err
 }
@@ -313,7 +301,6 @@ func (r *dbRepository) ClaimCleanup(ctx context.Context, now time.Time) (Media, 
         SELECT m.id FROM kotoba_media m WHERE m.cleanup_after <= $1
         AND (m.retry_after IS NULL OR m.retry_after <= $1)
         AND NOT EXISTS(SELECT 1 FROM kotoba_topics t WHERE t.cover_media_id=m.id)
-        AND NOT EXISTS(SELECT 1 FROM kotoba_vocabularies v WHERE v.audio_media_id=m.id)
         ORDER BY m.cleanup_after,m.id FOR UPDATE OF m SKIP LOCKED LIMIT 1)
         UPDATE kotoba_media SET status='deleting',attempts=attempts+1,retry_after=$1+interval '5 minutes'
         WHERE id IN (SELECT id FROM candidate) RETURNING `+mediaColumns, now))

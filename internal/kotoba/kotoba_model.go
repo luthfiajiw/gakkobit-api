@@ -15,7 +15,6 @@ import (
 
 const (
 	MaxCoverBytes   = 2 * 1024 * 1024
-	MaxAudioBytes   = 1024 * 1024
 	MediaRetention  = 24 * time.Hour
 	CleanupInterval = 5 * time.Minute
 )
@@ -81,7 +80,6 @@ type WordFields struct {
 type VocabularyInput struct {
 	ID *uuid.UUID `json:"id,omitempty"`
 	WordFields
-	AudioMediaID *uuid.UUID `json:"audio_media_id"`
 }
 type TopicInput struct {
 	Title        string            `json:"title" maxLength:"160"`
@@ -98,11 +96,7 @@ type TopicInput struct {
 type Vocabulary struct {
 	ID uuid.UUID `json:"id"`
 	WordFields
-	OrderIndex   int        `json:"order_index"`
-	AudioMediaID *uuid.UUID `json:"audio_media_id,omitempty"`
-	AudioURL     *string    `json:"audio_url"`
-	AudioBucket  string     `json:"-"`
-	AudioPath    string     `json:"-"`
+	OrderIndex int `json:"order_index"`
 }
 type Topic struct {
 	ID                 uuid.UUID    `json:"id"`
@@ -245,9 +239,6 @@ func (in *TopicInput) Validate(update bool) error {
 		}
 		if !w.Type.Valid() {
 			e[prefix+"type"] = "Jenis kata tidak valid."
-		}
-		if w.AudioMediaID != nil && *w.AudioMediaID == uuid.Nil {
-			e[prefix+"audio_media_id"] = "ID audio tidak valid."
 		}
 		if len(w.Furigana) == 0 {
 			reading := w.Hiragana

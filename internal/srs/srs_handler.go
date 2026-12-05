@@ -72,7 +72,7 @@ func (h *Handler) getSummary(c fiber.Ctx) error {
 
 // getSession godoc
 // @Summary Ambil batch sesi review SRS
-// @Description Mengambil maksimal 50 kartu jatuh tempo ditambah kata baru sesuai sisa batas harian, lengkap dengan preview interval FSRS dan URL audio.
+// @Description Mengambil maksimal 50 kartu jatuh tempo ditambah kata baru sesuai sisa batas harian, lengkap dengan preview interval FSRS.
 // @Tags SRS
 // @Produce json
 // @Security BearerAuth

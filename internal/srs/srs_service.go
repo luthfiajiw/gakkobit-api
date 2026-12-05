@@ -33,7 +33,6 @@ type service struct {
 	repo        Repository
 	scheduler   Scheduler
 	activity    ActivityService
-	storage     PublicURLResolver
 	levelAccess LevelAccessChecker
 	clock       func() time.Time
 }
@@ -43,7 +42,6 @@ func NewService(
 	repo Repository,
 	scheduler Scheduler,
 	activitySvc ActivityService,
-	storage PublicURLResolver,
 	levelAccess LevelAccessChecker,
 ) Service {
 	if scheduler == nil {
@@ -57,7 +55,6 @@ func NewService(
 		repo:        repo,
 		scheduler:   scheduler,
 		activity:    activitySvc,
-		storage:     storage,
 		levelAccess: levelAccess,
 		clock:       time.Now,
 	}
@@ -116,12 +113,6 @@ func (s *service) GetSession(ctx context.Context, userID uuid.UUID) (SessionData
 		} else {
 			dueInBatch++
 		}
-		var audioURL *string
-		if s.storage != nil && row.AudioBucket != "" && row.AudioPath != "" {
-			if u := s.storage.PublicURL(row.AudioBucket, row.AudioPath); u != "" {
-				audioURL = &u
-			}
-		}
 		furigana := row.Furigana
 		if furigana == nil {
 			furigana = make([]Furigana, 0)
@@ -140,7 +131,6 @@ func (s *service) GetSession(ctx context.Context, userID uuid.UUID) (SessionData
 			Translation:      row.Translation,
 			Example:          row.Example,
 			Type:             row.Type,
-			AudioURL:         audioURL,
 			DueAt:            row.CardState.DueAt.UTC(),
 			PreviewIntervals: s.scheduler.PreviewIntervals(row.CardState, now),
 		})

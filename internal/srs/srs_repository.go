@@ -215,14 +215,11 @@ const sessionCardSelect = `
 		v.translation,
 		v.example_japanese,
 		v.example_indonesian,
-		v.type::text,
-		COALESCE(a.bucket, ''),
-		COALESCE(a.object_path, '')
+		v.type::text
 	FROM srs_cards c
 	JOIN kotoba_topics t ON t.id = c.topic_id
 	JOIN levels l ON l.id = t.level_id
 	JOIN kotoba_vocabularies v ON v.id = c.vocabulary_id
-	LEFT JOIN kotoba_media a ON a.id = v.audio_media_id
 `
 
 func scanSessionCardRow(rows pgx.Rows) (SessionCardRow, error) {
@@ -251,8 +248,6 @@ func scanSessionCardRow(rows pgx.Rows) (SessionCardRow, error) {
 		&row.Example.Japanese,
 		&row.Example.Indonesian,
 		&row.Type,
-		&row.AudioBucket,
-		&row.AudioPath,
 	)
 	if err != nil {
 		return SessionCardRow{}, err

@@ -95,9 +95,9 @@ func main() {
 	courseService := course.NewService(tx, courseRepo, questionRepo, activityService)
 	questionService := question.NewService(tx, questionRepo, activityService)
 	storage := supabasestorage.New(cfg.SupabaseURL, cfg.SupabaseServiceKey, nil)
-	kotobaService := kotoba.NewService(tx, kotobaRepo, storage, cfg.KotobaCoverBucket, cfg.KotobaAudioBucket)
+	kotobaService := kotoba.NewService(tx, kotobaRepo, storage, cfg.KotobaCoverBucket)
 	srsScheduler := srs.NewScheduler()
-	srsService := srs.NewService(tx, srsRepo, srsScheduler, activityService, storage, srs.AllowAllLevelAccess{})
+	srsService := srs.NewService(tx, srsRepo, srsScheduler, activityService, srs.AllowAllLevelAccess{})
 	notificationSecret := cfg.NotificationHMACSecret
 	if notificationSecret == "" {
 		notificationSecret = cfg.JWTSecretKey

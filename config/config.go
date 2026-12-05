@@ -19,10 +19,9 @@ type Config struct {
 	GoogleClientID       string        `envconfig:"GOOGLE_CLIENT_ID"`
 	AzureSpeechKey       string        `envconfig:"AZURE_SPEECH_KEY"`
 	AzureSpeechRegion    string        `envconfig:"AZURE_SPEECH_REGION"`
-	SupabaseURL          string        `envconfig:"SUPABASE_URL"`
-	SupabaseServiceKey   string        `envconfig:"SUPABASE_SERVICE_ROLE_KEY"`
-	KotobaCoverBucket    string        `envconfig:"SUPABASE_KOTOBA_COVER_BUCKET" default:"kotoba-covers"`
-	KotobaAudioBucket    string        `envconfig:"SUPABASE_KOTOBA_AUDIO_BUCKET" default:"kotoba-audio"`
+	SupabaseURL            string        `envconfig:"SUPABASE_URL"`
+	SupabaseServiceKey     string        `envconfig:"SUPABASE_SERVICE_ROLE_KEY"`
+	KotobaCoverBucket      string        `envconfig:"SUPABASE_KOTOBA_COVER_BUCKET" default:"kotoba-covers"`
 	SMTPHost               string        `envconfig:"SMTP_HOST"`
 	SMTPPort               string        `envconfig:"SMTP_PORT" default:"587"`
 	SMTPUsername           string        `envconfig:"SMTP_USER"`

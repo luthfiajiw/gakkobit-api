@@ -50,11 +50,6 @@ func (AllowAllLevelAccess) CanAccessLevel(context.Context, uuid.UUID, uuid.UUID)
 	return true, nil
 }
 
-// PublicURLResolver resolves storage bucket/path pairs into public media URLs.
-type PublicURLResolver interface {
-	PublicURL(bucket, path string) string
-}
-
 type CardState struct {
 	State         int16
 	Stability     float64
@@ -134,7 +129,6 @@ type SessionCard struct {
 	Translation      string           `json:"translation"`
 	Example          Example          `json:"example"`
 	Type             string           `json:"type"`
-	AudioURL         *string          `json:"audio_url"`
 	DueAt            time.Time        `json:"due_at"`
 	PreviewIntervals PreviewIntervals `json:"preview_intervals"`
 }
@@ -249,8 +243,6 @@ type SessionCardRow struct {
 	Translation  string
 	Example      Example
 	Type         string
-	AudioBucket  string
-	AudioPath    string
 }
 
 type LockedCard struct {

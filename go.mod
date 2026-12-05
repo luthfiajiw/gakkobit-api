@@ -10,7 +10,6 @@ require (
 
 require (
 	github.com/gofiber/contrib/v3/swaggo v1.0.10
-	github.com/hajimehoshi/go-mp3 v0.3.4
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/swaggo/swag v1.16.6
 	golang.org/x/crypto v0.58.0

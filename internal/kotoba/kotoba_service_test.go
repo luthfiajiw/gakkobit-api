@@ -132,7 +132,7 @@ func TestUploadLifecycle(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &repositoryStub{insertErr: tc.insertErr, readyErr: tc.readyErr}
 			storage := &memoryStorage{enabled: tc.enabled, uploadErr: tc.uploadErr}
-			svc := NewService(transactionStub{}, repo, storage, "covers", "audio")
+			svc := NewService(transactionStub{}, repo, storage, "covers")
 			m, err := svc.Upload(context.Background(), uuid.New(), "cover", "x.png", "image/png", bytes.NewReader(pngFixture(t)))
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("want %v, got %v", tc.want, err)
@@ -165,7 +165,6 @@ func TestSaveRejectsStaleAndInvalidReferences(t *testing.T) {
 		{name: "claimed cover", setup: func(r *repositoryStub, in *TopicInput) {
 			r.medias[in.CoverMediaID] = Media{Kind: "cover", Status: "deleting"}
 		}, field: "cover_media_id"},
-		{name: "wrong audio type", setup: func(r *repositoryStub, in *TopicInput) { in.Vocabulary[0].AudioMediaID = &in.CoverMediaID }, field: "vocabulary.0.audio_media_id"},
 		{name: "success", setup: func(r *repositoryStub, in *TopicInput) {}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -173,7 +172,7 @@ func TestSaveRejectsStaleAndInvalidReferences(t *testing.T) {
 			in.Version = 1
 			repo := &repositoryStub{version: 1, medias: map[uuid.UUID]Media{in.CoverMediaID: {Kind: "cover", Status: "ready"}}}
 			tc.setup(repo, &in)
-			svc := NewService(transactionStub{}, repo, &memoryStorage{}, "covers", "audio")
+			svc := NewService(transactionStub{}, repo, &memoryStorage{}, "covers")
 			_, err := svc.Save(context.Background(), uuid.New(), in)
 			if tc.field != "" {
 				var fields FieldErrors
@@ -192,9 +191,9 @@ func TestSaveRejectsStaleAndInvalidReferences(t *testing.T) {
 func TestCleanupRetryAndRestart(t *testing.T) {
 	now := time.Now()
 	id := uuid.New()
-	repo := &repositoryStub{claims: []Media{{ID: id, Bucket: "audio", ObjectPath: "id.mp3", Attempts: 1}}}
+	repo := &repositoryStub{claims: []Media{{ID: id, Bucket: "covers", ObjectPath: "id.png", Attempts: 1}}}
 	storage := &memoryStorage{enabled: true, deleteErr: errors.New("temporary failure")}
-	svc := NewService(transactionStub{}, repo, storage, "covers", "audio")
+	svc := NewService(transactionStub{}, repo, storage, "covers")
 	if err := svc.Cleanup(context.Background(), now); err != nil {
 		t.Fatal(err)
 	}
@@ -202,9 +201,9 @@ func TestCleanupRetryAndRestart(t *testing.T) {
 		t.Fatal("failed deletion was not retained for retry")
 	}
 	// A fresh service instance recovers the persisted claim after its lease.
-	repo.claims = []Media{{ID: id, Bucket: "audio", ObjectPath: "id.mp3", Attempts: 2}}
+	repo.claims = []Media{{ID: id, Bucket: "covers", ObjectPath: "id.png", Attempts: 2}}
 	storage.deleteErr = nil
-	if err := NewService(transactionStub{}, repo, storage, "covers", "audio").Cleanup(context.Background(), now.Add(CleanupInterval)); err != nil {
+	if err := NewService(transactionStub{}, repo, storage, "covers").Cleanup(context.Background(), now.Add(CleanupInterval)); err != nil {
 		t.Fatal(err)
 	}
 	if len(repo.completed) != 1 || repo.completed[0] != id {
@@ -214,21 +213,18 @@ func TestCleanupRetryAndRestart(t *testing.T) {
 func TestStudentProjection(t *testing.T) {
 	id := uuid.New()
 	active, visible, version := true, true, int64(1)
-	topic := Topic{CoverMediaID: &id, IsActive: &active, IsVisible: &visible, Version: &version, CoverBucket: "covers", CoverPath: "id.png", Vocabulary: []Vocabulary{{AudioMediaID: &id, AudioBucket: "audio", AudioPath: "id.mp3"}}}
-	svc := NewService(nil, nil, &memoryStorage{enabled: true}, "covers", "audio")
+	topic := Topic{CoverMediaID: &id, IsActive: &active, IsVisible: &visible, Version: &version, CoverBucket: "covers", CoverPath: "id.png", Vocabulary: []Vocabulary{{ID: id, OrderIndex: 1}}}
+	svc := NewService(nil, nil, &memoryStorage{enabled: true}, "covers")
 	topics := []Topic{topic}
 	if err := svc.present(topics, false); err != nil {
 		t.Fatal(err)
 	}
 	topic = topics[0]
-	if topic.CoverMediaID != nil || topic.IsActive != nil || topic.IsVisible != nil || topic.Version != nil || topic.Vocabulary[0].AudioMediaID != nil {
+	if topic.CoverMediaID != nil || topic.IsActive != nil || topic.IsVisible != nil || topic.Version != nil {
 		t.Fatal("admin metadata leaked to student")
 	}
 	if topic.CoverURL != "https://storage.test/storage/v1/object/public/covers/id.png" {
 		t.Fatalf("unexpected cover public URL: %s", topic.CoverURL)
-	}
-	if topic.Vocabulary[0].AudioURL == nil || *topic.Vocabulary[0].AudioURL != "https://storage.test/storage/v1/object/public/audio/id.mp3" {
-		t.Fatalf("unexpected audio public URL: %v", topic.Vocabulary[0].AudioURL)
 	}
 	if topic.MediaURLsExpiresAt != nil {
 		t.Fatal("public URLs must not advertise expiry")
@@ -236,7 +232,7 @@ func TestStudentProjection(t *testing.T) {
 }
 
 func TestPresentRequiresStorageWhenMediaExists(t *testing.T) {
-	svc := NewService(nil, nil, &memoryStorage{enabled: false}, "covers", "audio")
+	svc := NewService(nil, nil, &memoryStorage{enabled: false}, "covers")
 	topics := []Topic{{CoverBucket: "covers", CoverPath: "id.png"}}
 	if err := svc.present(topics, false); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("expected ErrUnavailable when storage disabled, got %v", err)
@@ -249,7 +245,7 @@ func TestPresentRequiresStorageWhenMediaExists(t *testing.T) {
 func TestUnavailableTopicChecksAccessFirst(t *testing.T) {
 	storage := &memoryStorage{enabled: true}
 	repo := &repositoryStub{getErr: ErrNotFound}
-	svc := NewService(nil, repo, storage, "covers", "audio")
+	svc := NewService(nil, repo, storage, "covers")
 	if _, err := svc.Detail(context.Background(), uuid.New(), false); !errors.Is(err, ErrNotFound) {
 		t.Fatal("access must be checked before presenting")
 	}

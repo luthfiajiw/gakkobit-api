@@ -1,10 +1,17 @@
-# Lesson text-to-speech
+# Azure text-to-speech (Lesson, Kotoba & SRS)
 
 Set `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` on the API server using an Azure Speech resource in the public Azure cloud. Compose forwards both variables. Leave them empty to keep the feature disabled without preventing API startup. Never set a public frontend variable containing the key.
 
-`POST /api/v1/lessons/{lessonId}/speech-token` has no request body and requires the existing authenticated session. It checks that the lesson, module, and course are published, and allows ten requests per user per minute per API instance. Success returns `{ success, message, data: { token, region, expires_at } }` and `Cache-Control: no-store`. Expiry is a conservative nine minutes from the start of the Azure exchange. The browser caches the token only in memory.
+## Token endpoints
 
-Errors: 400 invalid UUID, 401 unauthenticated, 404 unavailable lesson, 429 rate limit (`Retry-After: 60`), 500 lesson lookup failure, 502 Azure failure, 503 missing/invalid configuration, 504 Azure timeout. Upstream bodies and subscription keys are not returned or logged.
+Both endpoints have no request body, require an authenticated session (`Authorization: Bearer <access-token>`), share a single per-user rate limit of ten requests per user per minute per API instance, return `{ success, message, data: { token, region, expires_at } }` with `Cache-Control: no-store`, and set a conservative nine-minute expiry from the start of the Azure exchange. The browser caches the token only in memory.
+
+- `POST /api/v1/speech/token`: generic Azure Speech token endpoint for authenticated users (used by Kotoba vocabulary playback, SRS review audio, and other non-lesson TTS features). Does not require a `lessonId` or `topicId`.
+  - Errors: 401 unauthenticated, 429 rate limit (`Retry-After: 60`), 502 Azure failure, 503 missing/invalid configuration, 504 Azure timeout.
+- `POST /api/v1/lessons/{lessonId}/speech-token`: lesson-scoped Azure Speech token endpoint. Checks that the lesson, module, and course are published before exchanging a token.
+  - Errors: 400 invalid UUID, 401 unauthenticated, 404 unavailable lesson, 429 rate limit (`Retry-After: 60`), 500 lesson lookup failure, 502 Azure failure, 503 missing/invalid configuration, 504 Azure timeout.
+
+Upstream bodies and subscription keys are never returned or logged.
 
 The API needs outbound HTTPS to `https://{region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`. The browser's official Speech SDK connects to the regional Azure Speech service over WSS. A temporary Azure token is resource-scoped, not restricted to a lesson; the lesson check gates token issuance. Apply Azure resource quotas/budgets appropriate to the deployment.
 

@@ -21,15 +21,6 @@ func (s stubLevelAccess) CanAccessLevel(context.Context, uuid.UUID, uuid.UUID) (
 	return s.allow, s.err
 }
 
-type stubStorage struct{ base string }
-
-func (s stubStorage) PublicURL(bucket, path string) string {
-	if bucket == "" || path == "" {
-		return ""
-	}
-	return s.base + "/" + bucket + "/" + path
-}
-
 type stubActivity struct {
 	recordedKeys map[string]bool
 	todayXP      int
@@ -189,7 +180,7 @@ func TestSRSServiceEnrollChecksLevelAccessAndTopicVisibility(t *testing.T) {
 	repo.topics[topicID] = TopicInfo{ID: topicID, LevelID: levelID, IsActive: true, IsVisible: true}
 
 	t.Run("denied by LevelAccessChecker returns ErrLevelAccessRequired", func(t *testing.T) {
-		svc := NewService(nil, repo, nil, nil, nil, stubLevelAccess{allow: false})
+		svc := NewService(nil, repo, nil, nil, stubLevelAccess{allow: false})
 		_, err := svc.EnrollTopic(context.Background(), userID, topicID)
 		if !errors.Is(err, ErrLevelAccessRequired) {
 			t.Fatalf("expected ErrLevelAccessRequired, got %v", err)
@@ -199,7 +190,7 @@ func TestSRSServiceEnrollChecksLevelAccessAndTopicVisibility(t *testing.T) {
 	t.Run("hidden topic returns ErrTopicNotFound", func(t *testing.T) {
 		hiddenID := uuid.New()
 		repo.topics[hiddenID] = TopicInfo{ID: hiddenID, LevelID: levelID, IsActive: true, IsVisible: false}
-		svc := NewService(nil, repo, nil, nil, nil, nil)
+		svc := NewService(nil, repo, nil, nil, nil)
 		_, err := svc.EnrollTopic(context.Background(), userID, hiddenID)
 		if !errors.Is(err, ErrTopicNotFound) {
 			t.Fatalf("expected ErrTopicNotFound, got %v", err)
@@ -207,7 +198,7 @@ func TestSRSServiceEnrollChecksLevelAccessAndTopicVisibility(t *testing.T) {
 	})
 
 	t.Run("allowed enroll succeeds with default AllowAllLevelAccess", func(t *testing.T) {
-		svc := NewService(nil, repo, nil, nil, nil, nil)
+		svc := NewService(nil, repo, nil, nil, nil)
 		status, err := svc.EnrollTopic(context.Background(), userID, topicID)
 		if err != nil {
 			t.Fatalf("EnrollTopic() error = %v", err)
@@ -308,7 +299,7 @@ func TestSRSServiceAntiFarmingAndIdempotency(t *testing.T) {
 	}
 }
 
-func TestSRSServiceGetSessionResolvesAudioAndPreviews(t *testing.T) {
+func TestSRSServiceGetSessionAndPreviews(t *testing.T) {
 	userID := uuid.New()
 	now := time.Date(2026, 5, 10, 10, 0, 0, 0, time.UTC)
 	repo := newMockSRSRepo()
@@ -327,15 +318,12 @@ func TestSRSServiceGetSessionResolvesAudioAndPreviews(t *testing.T) {
 			Translation:  "air",
 			Example:      Example{Japanese: "水を飲みます。", Indonesian: "Minum air."},
 			Type:         "noun",
-			AudioBucket:  "kotoba-audio",
-			AudioPath:    "mizu.mp3",
 		},
 	}
 
 	svc := &service{
 		repo:      repo,
 		scheduler: NewScheduler(),
-		storage:   stubStorage{base: "https://cdn.test"},
 		clock:     func() time.Time { return now },
 	}
 
@@ -345,9 +333,6 @@ func TestSRSServiceGetSessionResolvesAudioAndPreviews(t *testing.T) {
 	}
 	if session.SessionTotal != 1 || len(session.Cards) != 1 || !session.Cards[0].IsNew || session.DueRemaining != 0 || session.NewRemaining != 0 {
 		t.Fatalf("unexpected single-batch session: %+v", session)
-	}
-	if session.Cards[0].AudioURL == nil || *session.Cards[0].AudioURL != "https://cdn.test/kotoba-audio/mizu.mp3" {
-		t.Fatalf("unexpected audio_url: %v", session.Cards[0].AudioURL)
 	}
 	if session.Cards[0].PreviewIntervals.Good.Label != "10 mnt" {
 		t.Fatalf("unexpected preview intervals: %+v", session.Cards[0].PreviewIntervals)

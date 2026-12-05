@@ -176,11 +176,11 @@ func TestHandlerErrorEnvelopes(t *testing.T) {
 		}
 	}
 }
-func multipartBody(t *testing.T, data []byte) (*bytes.Buffer, string) {
+func multipartBodyWithKind(t *testing.T, kind string, data []byte) (*bytes.Buffer, string) {
 	t.Helper()
 	b := &bytes.Buffer{}
 	w := multipart.NewWriter(b)
-	if err := w.WriteField("kind", "cover"); err != nil {
+	if err := w.WriteField("kind", kind); err != nil {
 		t.Fatal(err)
 	}
 	header := textproto.MIMEHeader{}
@@ -198,11 +198,15 @@ func multipartBody(t *testing.T, data []byte) (*bytes.Buffer, string) {
 	}
 	return b, w.FormDataContentType()
 }
+func multipartBody(t *testing.T, data []byte) (*bytes.Buffer, string) {
+	t.Helper()
+	return multipartBodyWithKind(t, "cover", data)
+}
 func TestUploadHTTP(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		repo := &repositoryStub{}
 		storage := &memoryStorage{enabled: enabled}
-		svc := NewService(transactionStub{}, repo, storage, "covers", "audio")
+		svc := NewService(transactionStub{}, repo, storage, "covers")
 		body, contentType := multipartBody(t, pngFixture(t))
 		status, data := request(t, makeApp(svc), http.MethodPost, "/api/v1/admin/kotoba/media", "Bearer Admin", contentType, body)
 		want := 503
@@ -219,11 +223,15 @@ func TestUploadHTTP(t *testing.T) {
 			}
 		}
 	}
-	svc := NewService(transactionStub{}, &repositoryStub{}, &memoryStorage{enabled: true}, "covers", "audio")
+	svc := NewService(transactionStub{}, &repositoryStub{}, &memoryStorage{enabled: true}, "covers")
 	app := makeApp(svc)
 	body, contentType := multipartBody(t, make([]byte, MaxCoverBytes+1))
 	if status, _ := request(t, app, "POST", "/api/v1/admin/kotoba/media", "Bearer Admin", contentType, body); status != 413 {
 		t.Fatalf("large file: %d", status)
+	}
+	audioBody, audioContentType := multipartBodyWithKind(t, "audio", pngFixture(t))
+	if status, _ := request(t, app, "POST", "/api/v1/admin/kotoba/media", "Bearer Admin", audioContentType, audioBody); status != 400 {
+		t.Fatalf("audio kind accepted: %d", status)
 	}
 	if status, _ := request(t, app, "POST", "/api/v1/admin/kotoba/media", "Bearer Admin", "application/json", strings.NewReader(`{}`)); status != 400 {
 		t.Fatal("non multipart accepted")

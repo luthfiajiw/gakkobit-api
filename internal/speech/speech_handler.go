@@ -69,6 +69,7 @@ func NewHandler(cfg *config.Config, lessons lessonReader, auth middleware.Middle
 
 func (h *Handler) RegisterRoutes(app *fiber.App) {
 	app.Post("/api/v1/lessons/:lessonId/speech-token", h.middleware.AuthMiddleware(), h.issueToken)
+	app.Post("/api/v1/speech/token", h.middleware.AuthMiddleware(), h.issueGenericToken)
 }
 
 func (h *Handler) allow(userID uuid.UUID, now time.Time) bool {
@@ -94,6 +95,36 @@ func (h *Handler) allow(userID uuid.UUID, now time.Time) bool {
 	return true
 }
 
+func failSpeech(c fiber.Ctx, status int, message string) error {
+	return c.Status(status).JSON(utils.ErrorRes{Success: false, Error: message})
+}
+
+// issueGenericToken godoc
+// @Summary Token sementara Azure untuk pembacaan teks (TTS)
+// @Description Mengembalikan token sementara Azure Speech untuk fitur pembacaan (Kotoba, SRS, dan lainnya) tanpa memerlukan lessonId. Token disimpan di memori klien maksimal sembilan menit; dibatasi 10 permintaan per pengguna per menit (berbagi kuota dengan endpoint speech-token lesson).
+// @Tags Speech
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} TokenResponse
+// @Failure 401 {object} utils.ErrorRes
+// @Failure 429 {object} utils.ErrorRes
+// @Failure 502 {object} utils.ErrorRes
+// @Failure 503 {object} utils.ErrorRes
+// @Failure 504 {object} utils.ErrorRes
+// @Router /speech/token [post]
+func (h *Handler) issueGenericToken(c fiber.Ctx) error {
+	c.Set("Cache-Control", "no-store")
+	userID, ok := c.Locals(utils.UserIDKey).(uuid.UUID)
+	if !ok {
+		return failSpeech(c, 401, "user tidak terautentikasi")
+	}
+	if !h.allow(userID, h.now()) {
+		c.Set("Retry-After", "60")
+		return failSpeech(c, 429, "Terlalu banyak permintaan pembacaan. Coba lagi sebentar.")
+	}
+	return h.exchangeSpeechToken(c)
+}
+
 // issueToken godoc
 // @Summary Token sementara Azure untuk pembacaan lesson
 // @Description Memerlukan lesson terpublikasi. Token disimpan di memori klien maksimal sembilan menit; dibatasi 10 permintaan per pengguna per menit.
@@ -113,36 +144,37 @@ func (h *Handler) allow(userID uuid.UUID, now time.Time) bool {
 // @Router /lessons/{lessonId}/speech-token [post]
 func (h *Handler) issueToken(c fiber.Ctx) error {
 	c.Set("Cache-Control", "no-store")
-	fail := func(status int, message string) error {
-		return c.Status(status).JSON(utils.ErrorRes{Success: false, Error: message})
-	}
 	userID, ok := c.Locals(utils.UserIDKey).(uuid.UUID)
 	if !ok {
-		return fail(401, "user tidak terautentikasi")
+		return failSpeech(c, 401, "user tidak terautentikasi")
 	}
 	lessonID, err := uuid.Parse(c.Params("lessonId"))
 	if err != nil {
-		return fail(400, "lessonId tidak valid")
+		return failSpeech(c, 400, "lessonId tidak valid")
 	}
 	if !h.allow(userID, h.now()) {
 		c.Set("Retry-After", "60")
-		return fail(429, "Terlalu banyak permintaan pembacaan. Coba lagi sebentar.")
+		return failSpeech(c, 429, "Terlalu banyak permintaan pembacaan. Coba lagi sebentar.")
 	}
 	if _, err := h.lessons.GetLessonDetail(c.Context(), lessonID); err != nil {
 		if errors.Is(err, utils.ErrLessonNotFound) {
-			return fail(404, "lesson tidak ditemukan")
+			return failSpeech(c, 404, "lesson tidak ditemukan")
 		}
-		return fail(500, "Gagal memeriksa lesson.")
+		return failSpeech(c, 500, "Gagal memeriksa lesson.")
 	}
+	return h.exchangeSpeechToken(c)
+}
+
+func (h *Handler) exchangeSpeechToken(c fiber.Ctx) error {
 	if h.key == "" || !regionPattern.MatchString(h.region) {
-		return fail(503, "Fitur baca lesson belum dikonfigurasi.")
+		return failSpeech(c, 503, "Fitur baca suara belum dikonfigurasi.")
 	}
 	// Start the conservative lifetime before exchanging the key, not after network latency.
 	issuedAt := h.now()
 	req, err := http.NewRequestWithContext(c.Context(), http.MethodPost,
 		"https://"+h.region+".api.cognitive.microsoft.com/sts/v1.0/issueToken", nil)
 	if err != nil {
-		return fail(503, "Konfigurasi pembacaan lesson tidak valid.")
+		return failSpeech(c, 503, "Konfigurasi layanan suara tidak valid.")
 	}
 	req.Header.Set("Ocp-Apim-Subscription-Key", h.key)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -150,26 +182,26 @@ func (h *Handler) issueToken(c fiber.Ctx) error {
 	if err != nil {
 		var timeout net.Error
 		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &timeout) && timeout.Timeout() {
-			return fail(504, "Layanan suara terlalu lama merespons. Silakan coba lagi.")
+			return failSpeech(c, 504, "Layanan suara terlalu lama merespons. Silakan coba lagi.")
 		}
-		return fail(502, "Gagal terhubung ke layanan suara.")
+		return failSpeech(c, 502, "Gagal terhubung ke layanan suara.")
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fail(502, "Layanan suara gagal membuat token. Silakan coba lagi.")
+		return failSpeech(c, 502, "Layanan suara gagal membuat token. Silakan coba lagi.")
 	}
 	const maxTokenSize = 16 * 1024
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxTokenSize+1))
 	if err != nil {
 		var timeout net.Error
 		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &timeout) && timeout.Timeout() {
-			return fail(504, "Layanan suara terlalu lama merespons. Silakan coba lagi.")
+			return failSpeech(c, 504, "Layanan suara terlalu lama merespons. Silakan coba lagi.")
 		}
-		return fail(502, "Respons layanan suara tidak valid.")
+		return failSpeech(c, 502, "Respons layanan suara tidak valid.")
 	}
 	token := strings.TrimSpace(string(body))
 	if len(body) > maxTokenSize || token == "" || strings.ContainsAny(token, "\r\n") {
-		return fail(502, "Respons layanan suara tidak valid.")
+		return failSpeech(c, 502, "Respons layanan suara tidak valid.")
 	}
 	return c.JSON(TokenResponse{Success: true, Message: "token pembacaan berhasil dibuat", Data: TokenData{
 		Token: token, Region: h.region, ExpiresAt: issuedAt.Add(9 * time.Minute),

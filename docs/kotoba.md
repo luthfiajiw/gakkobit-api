@@ -20,33 +20,32 @@ Add these settings to the API environment (also passed through `compose.yml`):
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your-server-only-service-role-key
 SUPABASE_KOTOBA_COVER_BUCKET=kotoba-covers
-SUPABASE_KOTOBA_AUDIO_BUCKET=kotoba-audio
 ```
 
 The URL is the project root, without `/storage/v1`. Use a separate Supabase
-project for development/testing. Never send the service-role key to the browser, 
+project for development/testing. Never send the service-role key to the browser,
 commit it, or use the application's JWT as a Supabase access token.
 
-Provision the two buckets once using the explicitly invoked command:
+Provision the cover bucket once using the explicitly invoked command:
 
 ```sh
 go run ./cmd/kotoba-storage
 ```
 
-The command loads `.env`, creates missing buckets, and updates existing buckets
-with the configured names to be public and enforce these restrictions. Existing
+The command loads `.env`, creates a missing bucket, and updates an existing bucket
+with the configured name to be public and enforce these restrictions. Existing
 objects and their database references do not need to move:
 
 | Bucket | MIME types | Maximum file size |
 | --- | --- | --- |
 | `kotoba-covers` | `image/png`, `image/jpeg` | 2 MiB (2,097,152 bytes) |
-| `kotoba-audio` | `audio/mpeg` | 1 MiB (1,048,576 bytes) |
 
-Use two distinct bucket names. Keep Storage RLS enabled and do not add anonymous
-or authenticated listing/write policies for these buckets; uploads and deletes
+Keep Storage RLS enabled and do not add anonymous
+or authenticated listing/write policies for this bucket; uploads and deletes
 use the backend's service-role key, while object reads use permanent public
 URLs (`/storage/v1/object/public/...`). Bucket provisioning never runs on API
-startup.
+startup. Kotoba vocabulary pronunciation uses Azure Speech TTS via
+`POST /api/v1/speech/token` (see `docs/lesson-speech.md`) instead of uploaded MP3 files.
 
 With a missing/invalid Supabase URL or a missing key, valid upload requests and
 reads that need media URLs return 503. Empty lists and database-only operations
@@ -78,7 +77,7 @@ Student responses omit those admin fields while including permanent public media
 List responses contain `data: []` when empty, without pagination. Summaries omit
 the vocabulary array; detail includes vocabulary in its saved order.
 
-`cover_url`, `audio_url`, and upload preview `url` are permanent public URLs
+`cover_url` and upload preview `url` are permanent public URLs
 constructed locally from `SUPABASE_URL`, bucket name, and object path without
 calling Supabase Storage on reads. `media_urls_expires_at` and `url_expires_at`
 are deprecated and omitted from JSON responses. Do not persist generated URLs
@@ -94,9 +93,8 @@ word-type filters, and word sorting can continue using the complete detail array
 
 ## Upload then save
 
-Upload each file separately with multipart fields `kind=cover|audio` and `file`.
-The file part must declare its actual image or audio content type. `audio/mp3` is
-accepted as an input alias and stored as `audio/mpeg`.
+Upload cover images with multipart fields `kind=cover` and `file`.
+The file part must declare its actual image content type (`image/png` or `image/jpeg`).
 
 ```sh
 curl -X POST "$API_URL/api/v1/admin/kotoba/media" \
@@ -117,16 +115,15 @@ curl -X POST "$API_URL/api/v1/admin/kotoba/media" \
 }
 ```
 
-Cover names must end in `.png`, `.jpg`, or `.jpeg`. Audio names must end in `.mp3`.
-The API checks actual bytes and MIME, decodes images, and validates complete MP3
-frames plus decoded audio. Empty, corrupt, mismatched, and oversized files are
-rejected. Images are additionally limited to 16 megapixels to bound decoding
-memory. Each replacement gets a new UUID object path, avoiding overwrite/CDN
-staleness. Recommended cover dimensions remain 1200 × 400, without enforcing an
-aspect ratio. The current Fiber request limit is sufficient for a single 2 MiB
-file plus multipart overhead; any reverse proxy must allow at least that much.
+Cover names must end in `.png`, `.jpg`, or `.jpeg`.
+The API checks actual bytes and MIME and decodes images. Empty, corrupt, mismatched,
+and oversized files are rejected. Images are additionally limited to 16 megapixels to
+bound decoding memory. Each replacement gets a new UUID object path, avoiding
+overwrite/CDN staleness. Recommended cover dimensions remain 1200 × 400, without
+enforcing an aspect ratio. The current Fiber request limit is sufficient for a single
+2 MiB file plus multipart overhead; any reverse proxy must allow at least that much.
 
-After uploading the cover and optional MP3s, POST a complete topic:
+After uploading the cover, POST a complete topic:
 
 ```json
 {
@@ -149,8 +146,7 @@ After uploading the cover and optional MP3s, POST a complete topic:
         "japanese": "学校へ行きます。",
         "indonesian": "Saya pergi ke sekolah."
       },
-      "type": "noun",
-      "audio_media_id": null
+      "type": "noun"
     }
   ]
 }
@@ -158,23 +154,21 @@ After uploading the cover and optional MP3s, POST a complete topic:
 
 Create omits all vocabulary IDs. PUT sends the same complete form plus the latest
 `version`. Existing words send their server IDs; new/duplicated words omit IDs.
-The saved response supplies generated IDs, media URLs, counts, timestamps, and
+The saved response supplies generated IDs, cover URL, counts, timestamps, and
 the new version. Do not submit URL or object-path fields, response-only fields,
 or browser `File` values in JSON. Unknown fields are rejected.
 
 PUT replaces the complete vocabulary array atomically: omitted words are removed,
 array position becomes `order_index` starting at 1, and existing IDs remain stable.
-Sending `audio_media_id: null` (or omitting it in this full-replacement payload)
-clears audio. A repeated media ID can be shared by duplicated words or other
-topics. Media must be ready and match the required cover/audio kind; media IDs
-and existing vocabulary IDs are checked on every save. Admins can reuse ready
-media uploaded by another admin. A stale version returns 409; reload the topic
-and reconcile changes before trying again.
+A repeated cover media ID can be shared across topics. Media must be ready and match
+the required `cover` kind; media IDs and existing vocabulary IDs are checked on every
+save. Admins can reuse ready media uploaded by another admin. A stale version returns
+409; reload the topic and reconcile changes before trying again.
 
 Required values follow the editor: title up to 160 Unicode characters,
 description up to 200, positive topic order, cover, at least one word, and all
 word/example text fields. Category is `Dasar|Populer|Pemula`. Topic order can
-tie. Audio is optional.
+tie.
 
 Word `type` is stored as the `kotoba_vocabulary_type` enum and uses English keys
 in requests and responses. It is optional: a missing or blank value is saved as
@@ -217,19 +211,18 @@ publish endpoint is added.
 | Existing frontend state | API |
 | --- | --- |
 | `order`, `active`, `visible` | `order_index`, `is_active`, `is_visible` |
-| `cover.file` / `word.audio.file` | Separate multipart upload; retain returned media ID |
-| `cover.url` / `word.audio.url` | `cover_url` / `audio_url` |
+| `cover.file` | Separate multipart upload (`kind=cover`); retain returned media ID |
+| `cover.url` | `cover_url` |
 | Media preview expiration | Deprecated; `media_urls_expires_at` / `url_expires_at` omitted for public URLs |
 | Browser `new` / `new-word` / duplicate UUID | Omit topic ID on POST; omit IDs of new words |
 | `createdAt` numeric value | Parse `created_at` RFC3339 timestamp |
 | `vocabularyCount`, `exerciseCount` | `vocabulary_count`, `exercise_count` |
 
-Retain the admin media IDs and version alongside editor state. Reconstruct media
+Retain the admin cover media ID and version alongside editor state. Reconstruct cover
 previews with `{ url, file: null }`. Upload only new files, then save all topic
 fields; leave the editor open and keep the unsaved form if upload/save fails.
-The student integration uses `cover_url` for its banner and prefers
-`audio_url` for individual/queued playback, with browser speech for words without
-audio.
+The student integration uses `cover_url` for its banner and Azure Speech TTS
+(`POST /api/v1/speech/token`) for individual/queued vocabulary pronunciation.
 
 ## Cleanup and monitoring
 
@@ -242,7 +235,7 @@ The API worker runs at startup and every five minutes, processing at most 100
 eligible objects per run. It locks each claim with `SKIP LOCKED`, marks it
 `deleting`, and persists a five-minute lease before calling Storage. Saves lock
 the same media rows and reject deleting media, preventing reattachment races.
-Shared covers/audio are never deleted while referenced. Missing remote objects
+Shared covers are never deleted while referenced. Missing remote objects
 are treated as already removed; other failures retry after 5, 10, 20, 40, then
 60 minutes. Leases and retry state survive restarts and multiple API instances.
 Database transactions never remain open during remote uploads/deletions.
@@ -270,17 +263,15 @@ authorization, visibility, multipart contracts, size boundaries, corrupt media,
 and the Supabase REST adapter using a local HTTP server. Public storage tests
 also cover public URL construction, bucket configuration, and HTTP upload/download.
 Without the test DSN,
-database tests explicitly skip; unit and HTTP tests still run. The MP3 fixture is
-a generated 440 Hz test tone, not production vocabulary audio.
+database tests explicitly skip; unit and HTTP tests still run.
 
 For a real staging smoke test, configure a separate Supabase project, provision
-its buckets, upload one PNG and one MP3 through the admin endpoint, save an active
-topic referencing them, and open the returned public URLs without passing the
-service key to the browser. Verify the image displays and the MP3 plays. Replace
-the cover, clear the audio, and confirm refreshed detail returns the new cover
-and `audio_url: null`.
+its cover bucket, upload one PNG through the admin endpoint, save an active
+topic referencing it, and open the returned public URL without passing the
+service key to the browser. Verify the image displays. Replace
+the cover and confirm refreshed detail returns the new cover URL.
 
-An explicit live adapter smoke test can also verify the configured buckets:
+An explicit live adapter smoke test can also verify the configured cover bucket:
 
 ```powershell
 $env:SUPABASE_STORAGE_LIVE_TEST='1'
@@ -288,7 +279,7 @@ go test -v -count=1 ./pkg/supabasestorage -run '^TestLivePublicStorage$'
 Remove-Item Env:SUPABASE_STORAGE_LIVE_TEST
 ```
 
-This test uploads a generated PNG and MP3 tone under UUID-scoped
+This test uploads a generated PNG under UUID-scoped
 `_kotoba-integration-checks/` paths, checks public downloads against the original
 bytes, and removes its own objects.
 It never changes existing objects or bucket configuration. Normal test runs skip

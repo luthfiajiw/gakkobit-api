@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -15,11 +14,10 @@ import (
 	"nihon-no-hikari-api/pkg/supabasestorage"
 
 	"github.com/google/uuid"
-	"github.com/hajimehoshi/go-mp3"
 )
 
-// This smoke test exercises actual HTTP object upload, public object download, image
-// decoding, and audio playback decoding without using production credentials.
+// This smoke test exercises actual HTTP object upload, public object download, and image
+// decoding without using production credentials.
 func TestPublicMediaHTTPRoundTrip(t *testing.T) {
 	objects := map[string][]byte{}
 	var mu sync.Mutex
@@ -50,11 +48,7 @@ func TestPublicMediaHTTPRoundTrip(t *testing.T) {
 				w.WriteHeader(404)
 				return
 			}
-			if strings.HasSuffix(key, ".png") {
-				w.Header().Set("Content-Type", "image/png")
-			} else {
-				w.Header().Set("Content-Type", "audio/mpeg")
-			}
+			w.Header().Set("Content-Type", "image/png")
 			_, _ = w.Write(data)
 		default:
 			w.WriteHeader(404)
@@ -62,57 +56,36 @@ func TestPublicMediaHTTPRoundTrip(t *testing.T) {
 	}))
 	defer server.Close()
 	storage := supabasestorage.New(server.URL, "server-only", nil)
-	svc := NewService(transactionStub{}, &repositoryStub{}, storage, "covers", "audio")
-	for _, kind := range []string{"cover", "audio"} {
-		filename, mime, data := "cover.png", "image/png", pngFixture(t)
-		if kind == "audio" {
-			filename, mime, data = "word.mp3", "audio/mpeg", audioFixture(t)
-		}
-		media, err := svc.Upload(context.Background(), uuid.New(), kind, filename, mime, bytes.NewReader(data))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.HasPrefix(media.URL, server.URL+"/storage/v1/object/public/") || media.URLExpiresAt != nil {
-			t.Fatalf("unexpected public upload metadata: %+v", media)
-		}
-		res, err := server.Client().Get(media.URL)
-		if err != nil {
-			t.Fatal(err)
-		}
-		actual, err := io.ReadAll(res.Body)
-		res.Body.Close()
-		if err != nil || res.StatusCode != 200 || !bytes.Equal(data, actual) {
-			t.Fatalf("public media download failed: %v", err)
-		}
-		if kind == "cover" {
-			if _, _, err := image.Decode(bytes.NewReader(actual)); err != nil {
-				t.Fatal("public cover does not display", err)
-			}
-		} else {
-			decoder, err := mp3.NewDecoder(bytes.NewReader(actual))
-			if err != nil {
-				t.Fatal(err)
-			}
-			n, err := io.Copy(io.Discard, decoder)
-			if err != nil || n == 0 {
-				t.Fatal("public MP3 does not decode for playback", err)
-			}
-		}
+	svc := NewService(transactionStub{}, &repositoryStub{}, storage, "covers")
+	data := pngFixture(t)
+	media, err := svc.Upload(context.Background(), uuid.New(), "cover", "cover.png", "image/png", bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(media.URL, server.URL+"/storage/v1/object/public/") || media.URLExpiresAt != nil {
+		t.Fatalf("unexpected public upload metadata: %+v", media)
+	}
+	res, err := server.Client().Get(media.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil || res.StatusCode != 200 || !bytes.Equal(data, actual) {
+		t.Fatalf("public media download failed: %v", err)
+	}
+	if _, _, err := image.Decode(bytes.NewReader(actual)); err != nil {
+		t.Fatal("public cover does not display", err)
 	}
 }
 
 func FuzzMediaValidation(f *testing.F) {
-	f.Add([]byte("ID3"))
-	f.Add([]byte{0xff, 0xfb, 0x90, 0x64})
-	data, err := os.ReadFile("testdata/tone.mp3")
-	if err != nil {
-		f.Fatal(err)
-	}
-	f.Add(data)
+	f.Add([]byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a})
+	f.Add([]byte{0xff, 0xd8, 0xff, 0xe0})
 	f.Fuzz(func(t *testing.T, data []byte) {
-		if len(data) > MaxAudioBytes {
+		if len(data) > MaxCoverBytes {
 			return
 		}
-		_, _, _, _ = ValidateMedia("audio", "word.mp3", "audio/mpeg", bytes.NewReader(data))
+		_, _, _, _ = ValidateMedia("cover", "cover.png", "image/png", bytes.NewReader(data))
 	})
 }

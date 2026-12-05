@@ -644,7 +644,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Satu file per permintaan. PNG/JPG maksimal 2 MiB; MP3 maksimal 1 MiB. Mengembalikan public URL objek. File yang tidak dipasang ke topik dibersihkan setelah 24 jam.",
+                "description": "Satu file per permintaan. PNG/JPG maksimal 2 MiB. Mengembalikan public URL objek. File yang tidak dipasang ke topik dibersihkan setelah 24 jam.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -654,12 +654,11 @@ const docTemplate = `{
                 "tags": [
                     "Kotoba Admin"
                 ],
-                "summary": "Upload cover atau audio ke Supabase Storage",
+                "summary": "Upload cover ke Supabase Storage",
                 "parameters": [
                     {
                         "enum": [
-                            "cover",
-                            "audio"
+                            "cover"
                         ],
                         "type": "string",
                         "description": "Jenis media",
@@ -669,7 +668,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "file",
-                        "description": "Cover PNG/JPG atau audio MP3",
+                        "description": "Cover PNG/JPG",
                         "name": "file",
                         "in": "formData",
                         "required": true
@@ -824,7 +823,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Upload media terlebih dahulu. Kosakata baru tidak mengirim id. Audio opsional.",
+                "description": "Upload cover terlebih dahulu. Kosakata baru tidak mengirim id.",
                 "consumes": [
                     "application/json"
                 ],
@@ -955,7 +954,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "version wajib sesuai respons terakhir. Kosakata dengan id dipertahankan; tanpa id dibuat baru; yang tidak dikirim dihapus. audio_media_id null menghapus audio.",
+                "description": "version wajib sesuai respons terakhir. Kosakata dengan id dipertahankan; tanpa id dibuat baru; yang tidak dikirim dihapus.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4862,6 +4861,61 @@ const docTemplate = `{
                 }
             }
         },
+        "/speech/token": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengembalikan token sementara Azure Speech untuk fitur pembacaan (Kotoba, SRS, dan lainnya) tanpa memerlukan lessonId. Token disimpan di memori klien maksimal sembilan menit; dibatasi 10 permintaan per pengguna per menit (berbagi kuota dengan endpoint speech-token lesson).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Speech"
+                ],
+                "summary": "Token sementara Azure untuk pembacaan teks (TTS)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speech.TokenResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
         "/srs/reviews": {
             "post": {
                 "security": [
@@ -4938,7 +4992,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Mengambil maksimal 50 kartu jatuh tempo ditambah kata baru sesuai sisa batas harian, lengkap dengan preview interval FSRS dan URL audio.",
+                "description": "Mengambil maksimal 50 kartu jatuh tempo ditambah kata baru sesuai sisa batas harian, lengkap dengan preview interval FSRS.",
                 "produces": [
                     "application/json"
                 ],
@@ -6760,12 +6814,6 @@ const docTemplate = `{
         "internal_kotoba.Vocabulary": {
             "type": "object",
             "properties": {
-                "audio_media_id": {
-                    "type": "string"
-                },
-                "audio_url": {
-                    "type": "string"
-                },
                 "example": {
                     "$ref": "#/definitions/internal_kotoba.Example"
                 },
@@ -6817,9 +6865,6 @@ const docTemplate = `{
         "internal_kotoba.VocabularyInput": {
             "type": "object",
             "properties": {
-                "audio_media_id": {
-                    "type": "string"
-                },
                 "example": {
                     "$ref": "#/definitions/internal_kotoba.Example"
                 },
@@ -7850,9 +7895,6 @@ const docTemplate = `{
         "internal_srs.SessionCard": {
             "type": "object",
             "properties": {
-                "audio_url": {
-                    "type": "string"
-                },
                 "due_at": {
                     "type": "string"
                 },

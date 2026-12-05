@@ -169,7 +169,7 @@ func (h *Handler) studentDetail(c fiber.Ctx) error { return h.detail(c, false) }
 
 // create godoc
 // @Summary Buat topik beserta kosakata
-// @Description Upload media terlebih dahulu. Kosakata baru tidak mengirim id. Audio opsional.
+// @Description Upload cover terlebih dahulu. Kosakata baru tidak mengirim id.
 // @Tags Kotoba Admin
 // @Accept json
 // @Produce json
@@ -182,7 +182,7 @@ func (h *Handler) create(c fiber.Ctx) error { return h.save(c, false) }
 
 // update godoc
 // @Summary Ganti seluruh isi topik dan urutan kosakata
-// @Description version wajib sesuai respons terakhir. Kosakata dengan id dipertahankan; tanpa id dibuat baru; yang tidak dikirim dihapus. audio_media_id null menghapus audio.
+// @Description version wajib sesuai respons terakhir. Kosakata dengan id dipertahankan; tanpa id dibuat baru; yang tidak dikirim dihapus.
 // @Tags Kotoba Admin
 // @Accept json
 // @Produce json
@@ -243,14 +243,14 @@ func (h *Handler) remove(c fiber.Ctx) error {
 }
 
 // upload godoc
-// @Summary Upload cover atau audio ke Supabase Storage
-// @Description Satu file per permintaan. PNG/JPG maksimal 2 MiB; MP3 maksimal 1 MiB. Mengembalikan public URL objek. File yang tidak dipasang ke topik dibersihkan setelah 24 jam.
+// @Summary Upload cover ke Supabase Storage
+// @Description Satu file per permintaan. PNG/JPG maksimal 2 MiB. Mengembalikan public URL objek. File yang tidak dipasang ke topik dibersihkan setelah 24 jam.
 // @Tags Kotoba Admin
 // @Accept multipart/form-data
 // @Produce json
 // @Security BearerAuth
-// @Param kind formData string true "Jenis media" Enums(cover,audio)
-// @Param file formData file true "Cover PNG/JPG atau audio MP3"
+// @Param kind formData string true "Jenis media" Enums(cover)
+// @Param file formData file true "Cover PNG/JPG"
 // @Success 201 {object} MediaResponse
 // @Failure 400,401,403,413,500,502,503 {object} ErrorResponse
 // @Router /admin/kotoba/media [post]
@@ -264,15 +264,11 @@ func (h *Handler) upload(c fiber.Ctx) error {
 		return respondError(c, FieldErrors{"file": "Kirim satu file dan satu jenis media."})
 	}
 	kind := form.Value["kind"][0]
-	if kind != "cover" && kind != "audio" {
-		return respondError(c, FieldErrors{"kind": "Pilih cover atau audio."})
+	if kind != "cover" {
+		return respondError(c, FieldErrors{"kind": "Jenis media harus cover."})
 	}
 	file := form.File["file"][0]
-	limit := int64(MaxCoverBytes)
-	if kind == "audio" {
-		limit = MaxAudioBytes
-	}
-	if file.Size > limit {
+	if file.Size > int64(MaxCoverBytes) {
 		return respondError(c, ErrTooLarge)
 	}
 	source, err := file.Open()
