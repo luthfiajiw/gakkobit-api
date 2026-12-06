@@ -104,9 +104,16 @@ func (r *dbRepository) FindReminderCandidates(ctx context.Context, now time.Time
 				COALESCE((
 					SELECT COUNT(*)::int
 					FROM srs_cards c
-					JOIN kotoba_topics t ON t.id = c.topic_id
+					LEFT JOIN kotoba_topics t ON c.source_type = 'kotoba_topic' AND t.id = c.source_id
+					LEFT JOIN kanji k ON c.item_type = 'kanji' AND k.id = c.item_id
+					LEFT JOIN grammar_points gp ON c.item_type = 'grammar' AND gp.id = c.item_id
+					LEFT JOIN grammar_topics gt ON gt.id = gp.topic_id
 					WHERE c.user_id = w.id
-					  AND t.is_active AND t.is_visible
+					  AND (
+						(c.item_type = 'vocabulary' AND t.is_active AND t.is_visible)
+						OR (c.item_type = 'kanji' AND k.is_published)
+						OR (c.item_type = 'grammar' AND gp.is_published AND gt.is_published)
+					  )
 					  AND c.introduced_at IS NOT NULL
 					  AND c.due_at < w.day_end_utc
 				), 0) AS due_count,

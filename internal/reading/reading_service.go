@@ -1,0 +1,246 @@
+package reading
+
+import (
+	"context"
+	"time"
+
+	"nihon-no-hikari-api/internal/activity"
+	"nihon-no-hikari-api/pkg/db"
+	"nihon-no-hikari-api/pkg/jatokenizer"
+	"nihon-no-hikari-api/pkg/utils"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+type Service interface {
+	// Student operations
+	ListStudent(ctx context.Context, userID uuid.UUID, f Filter) ([]ReadingSummary, utils.PaginationMeta, error)
+	GetStudentDetail(ctx context.Context, userID, id uuid.UUID) (ReadingDetail, error)
+
+	// Admin operations
+	Preview(ctx context.Context, in PreviewInput) (PreviewData, error)
+	ListAdmin(ctx context.Context, f Filter) ([]AdminReadingSummary, utils.PaginationMeta, error)
+	GetAdminDetail(ctx context.Context, id uuid.UUID) (AdminReadingDetail, error)
+	Create(ctx context.Context, in ReadingInput) (AdminReadingDetail, error)
+	Update(ctx context.Context, id uuid.UUID, in ReadingInput) (AdminReadingDetail, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+type service struct {
+	tx          db.WithTx
+	repo        Repository
+	tokenizer   jatokenizer.Tokenizer
+	levelAccess LevelAccessChecker
+	clock       func() time.Time
+}
+
+func NewService(tx db.WithTx, repo Repository, tokenizer jatokenizer.Tokenizer, levelAccess LevelAccessChecker) Service {
+	if levelAccess == nil {
+		levelAccess = AllowAllLevelAccess{}
+	}
+	return &service{
+		tx:          tx,
+		repo:        repo,
+		tokenizer:   tokenizer,
+		levelAccess: levelAccess,
+		clock:       time.Now,
+	}
+}
+
+func (s *service) now() time.Time {
+	if s.clock != nil {
+		return s.clock().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (s *service) execTx(ctx context.Context, fn func(repo Repository) error) error {
+	if s.tx != nil {
+		return s.tx.Exec(ctx, func(tx pgx.Tx) error {
+			return fn(s.repo.UseTx(tx))
+		})
+	}
+	return fn(s.repo)
+}
+
+func (s *service) ListStudent(ctx context.Context, userID uuid.UUID, f Filter) ([]ReadingSummary, utils.PaginationMeta, error) {
+	if err := f.Validate(false); err != nil {
+		return nil, utils.PaginationMeta{}, err
+	}
+	tz, err := s.repo.GetUserTimezone(ctx, userID)
+	if err != nil {
+		return nil, utils.PaginationMeta{}, err
+	}
+	localDay, _, _ := activity.LocalDay(s.now(), tz)
+
+	items, total, err := s.repo.ListStudentPaginated(ctx, userID, localDay, f)
+	if err != nil {
+		return nil, utils.PaginationMeta{}, err
+	}
+
+	// Gate by LevelAccessChecker per distinct level_id
+	allowedByLevel := make(map[uuid.UUID]bool)
+	filtered := make([]ReadingSummary, 0, len(items))
+	for _, item := range items {
+		if item.levelID == uuid.Nil {
+			filtered = append(filtered, item)
+			continue
+		}
+		allowed, checked := allowedByLevel[item.levelID]
+		if !checked {
+			allowed, err = s.levelAccess.CanAccessLevel(ctx, userID, item.levelID)
+			if err != nil {
+				return nil, utils.PaginationMeta{}, err
+			}
+			allowedByLevel[item.levelID] = allowed
+		}
+		if allowed {
+			filtered = append(filtered, item)
+		}
+	}
+	if len(filtered) != len(items) && !f.Pagination.Paginated {
+		total = len(filtered)
+	}
+	return filtered, utils.BuildPaginationMeta(f.Pagination, total), nil
+}
+
+func (s *service) GetStudentDetail(ctx context.Context, userID, id uuid.UUID) (ReadingDetail, error) {
+	tz, err := s.repo.GetUserTimezone(ctx, userID)
+	if err != nil {
+		return ReadingDetail{}, err
+	}
+	localDay, _, _ := activity.LocalDay(s.now(), tz)
+
+	detail, levelID, err := s.repo.GetStudentDetail(ctx, userID, localDay, id)
+	if err != nil {
+		return ReadingDetail{}, err
+	}
+	allowed, err := s.levelAccess.CanAccessLevel(ctx, userID, levelID)
+	if err != nil {
+		return ReadingDetail{}, err
+	}
+	if !allowed {
+		return ReadingDetail{}, ErrLevelAccessRequired
+	}
+
+	questions, err := s.repo.ListQuestionsByReadingID(ctx, id)
+	if err != nil {
+		return ReadingDetail{}, err
+	}
+	detail.Questions = questions
+	return detail, nil
+}
+
+func (s *service) Preview(ctx context.Context, in PreviewInput) (PreviewData, error) {
+	if err := in.Validate(); err != nil {
+		return PreviewData{}, err
+	}
+	stored, err := BuildAnnotation(ctx, s.tokenizer, in.BodyRaw, in.TokenOverrides, s.repo.LookupGlosses)
+	if err != nil {
+		return PreviewData{}, err
+	}
+	return PreviewData{
+		Annotation:     Annotation{Paragraphs: stored.Paragraphs},
+		TokenOverrides: stored.Overrides,
+		CharCount:      CountNonSpaceRunes(in.BodyRaw),
+		ParagraphCount: len(stored.Paragraphs),
+	}, nil
+}
+
+func (s *service) ListAdmin(ctx context.Context, f Filter) ([]AdminReadingSummary, utils.PaginationMeta, error) {
+	if err := f.Validate(true); err != nil {
+		return nil, utils.PaginationMeta{}, err
+	}
+	items, total, err := s.repo.ListAdminPaginated(ctx, f)
+	if err != nil {
+		return nil, utils.PaginationMeta{}, err
+	}
+	return items, utils.BuildPaginationMeta(f.Pagination, total), nil
+}
+
+func (s *service) hydrateAdminDetail(ctx context.Context, repo Repository, id uuid.UUID) (AdminReadingDetail, error) {
+	detail, err := repo.GetAdminDetail(ctx, id)
+	if err != nil {
+		return AdminReadingDetail{}, err
+	}
+	questions, err := repo.ListQuestionsByReadingID(ctx, id)
+	if err != nil {
+		return AdminReadingDetail{}, err
+	}
+	detail.Questions = questions
+	detail.QuestionCount = len(questions)
+	return detail, nil
+}
+
+func (s *service) GetAdminDetail(ctx context.Context, id uuid.UUID) (AdminReadingDetail, error) {
+	return s.hydrateAdminDetail(ctx, s.repo, id)
+}
+
+func (s *service) Create(ctx context.Context, in ReadingInput) (AdminReadingDetail, error) {
+	if err := in.Validate(false); err != nil {
+		return AdminReadingDetail{}, err
+	}
+
+	var created AdminReadingDetail
+	err := s.execTx(ctx, func(repo Repository) error {
+		levelID, err := repo.ResolveLevelID(ctx, in.Level, in.LevelID)
+		if err != nil {
+			return err
+		}
+		stored, err := BuildAnnotation(ctx, s.tokenizer, in.BodyRaw, in.TokenOverrides, repo.LookupGlosses)
+		if err != nil {
+			return err
+		}
+		id := uuid.New()
+		if err := repo.CreateReadingAndQuestions(ctx, id, levelID, in, stored); err != nil {
+			return err
+		}
+		created, err = s.hydrateAdminDetail(ctx, repo, id)
+		return err
+	})
+	return created, err
+}
+
+func (s *service) Update(ctx context.Context, id uuid.UUID, in ReadingInput) (AdminReadingDetail, error) {
+	if err := in.Validate(true); err != nil {
+		return AdminReadingDetail{}, err
+	}
+
+	var updated AdminReadingDetail
+	err := s.execTx(ctx, func(repo Repository) error {
+		currentVersion, existingBodyRaw, existingOverrides, err := repo.LockReadingForUpdate(ctx, id)
+		if err != nil {
+			return err
+		}
+		if currentVersion != in.Version {
+			return ErrConflict
+		}
+		levelID, err := repo.ResolveLevelID(ctx, in.Level, in.LevelID)
+		if err != nil {
+			return err
+		}
+
+		// Preserve existing admin token overrides when body_raw is unchanged and token_overrides was omitted.
+		activeOverrides := in.TokenOverrides
+		if activeOverrides == nil && in.BodyRaw == existingBodyRaw {
+			activeOverrides = existingOverrides
+		}
+		stored, err := BuildAnnotation(ctx, s.tokenizer, in.BodyRaw, activeOverrides, repo.LookupGlosses)
+		if err != nil {
+			return err
+		}
+		if err := repo.UpdateReadingAndQuestions(ctx, id, levelID, in, stored); err != nil {
+			return err
+		}
+		updated, err = s.hydrateAdminDetail(ctx, repo, id)
+		return err
+	})
+	return updated, err
+}
+
+func (s *service) Delete(ctx context.Context, id uuid.UUID) error {
+	return s.execTx(ctx, func(repo Repository) error {
+		return repo.DeleteReading(ctx, id)
+	})
+}

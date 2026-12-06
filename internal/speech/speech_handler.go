@@ -24,6 +24,16 @@ type lessonReader interface {
 	GetLessonDetail(context.Context, uuid.UUID) (*model.LessonDetail, error)
 }
 
+type TokenExchanger interface {
+	ExchangeToken(ctx context.Context) (TokenData, error)
+}
+
+var (
+	ErrNotConfigured   = errors.New("fitur suara belum dikonfigurasi")
+	ErrUpstreamTimeout = errors.New("layanan suara terlalu lama merespons")
+	ErrUpstreamFailure = errors.New("layanan suara gagal membuat token")
+)
+
 type TokenData struct {
 	Token     string    `json:"token"`
 	Region    string    `json:"region"`
@@ -165,16 +175,19 @@ func (h *Handler) issueToken(c fiber.Ctx) error {
 	return h.exchangeSpeechToken(c)
 }
 
-func (h *Handler) exchangeSpeechToken(c fiber.Ctx) error {
+// ExchangeToken exchanges the configured Azure Speech subscription key for a short-lived
+// STS authorization token (9-minute conservative client lifetime). It never leaks secrets
+// or upstream response bodies and never follows HTTP redirects.
+func (h *Handler) ExchangeToken(ctx context.Context) (TokenData, error) {
 	if h.key == "" || !regionPattern.MatchString(h.region) {
-		return failSpeech(c, 503, "Fitur baca suara belum dikonfigurasi.")
+		return TokenData{}, ErrNotConfigured
 	}
 	// Start the conservative lifetime before exchanging the key, not after network latency.
 	issuedAt := h.now()
-	req, err := http.NewRequestWithContext(c.Context(), http.MethodPost,
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		"https://"+h.region+".api.cognitive.microsoft.com/sts/v1.0/issueToken", nil)
 	if err != nil {
-		return failSpeech(c, 503, "Konfigurasi layanan suara tidak valid.")
+		return TokenData{}, ErrNotConfigured
 	}
 	req.Header.Set("Ocp-Apim-Subscription-Key", h.key)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -182,28 +195,45 @@ func (h *Handler) exchangeSpeechToken(c fiber.Ctx) error {
 	if err != nil {
 		var timeout net.Error
 		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &timeout) && timeout.Timeout() {
-			return failSpeech(c, 504, "Layanan suara terlalu lama merespons. Silakan coba lagi.")
+			return TokenData{}, ErrUpstreamTimeout
 		}
-		return failSpeech(c, 502, "Gagal terhubung ke layanan suara.")
+		return TokenData{}, ErrUpstreamFailure
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return failSpeech(c, 502, "Layanan suara gagal membuat token. Silakan coba lagi.")
+		return TokenData{}, ErrUpstreamFailure
 	}
 	const maxTokenSize = 16 * 1024
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxTokenSize+1))
 	if err != nil {
 		var timeout net.Error
 		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &timeout) && timeout.Timeout() {
-			return failSpeech(c, 504, "Layanan suara terlalu lama merespons. Silakan coba lagi.")
+			return TokenData{}, ErrUpstreamTimeout
 		}
-		return failSpeech(c, 502, "Respons layanan suara tidak valid.")
+		return TokenData{}, ErrUpstreamFailure
 	}
 	token := strings.TrimSpace(string(body))
 	if len(body) > maxTokenSize || token == "" || strings.ContainsAny(token, "\r\n") {
-		return failSpeech(c, 502, "Respons layanan suara tidak valid.")
+		return TokenData{}, ErrUpstreamFailure
 	}
-	return c.JSON(TokenResponse{Success: true, Message: "token pembacaan berhasil dibuat", Data: TokenData{
-		Token: token, Region: h.region, ExpiresAt: issuedAt.Add(9 * time.Minute),
-	}})
+	return TokenData{
+		Token:     token,
+		Region:    h.region,
+		ExpiresAt: issuedAt.Add(9 * time.Minute),
+	}, nil
+}
+
+func (h *Handler) exchangeSpeechToken(c fiber.Ctx) error {
+	data, err := h.ExchangeToken(c.Context())
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrNotConfigured):
+			return failSpeech(c, 503, "Fitur baca suara belum dikonfigurasi.")
+		case errors.Is(err, ErrUpstreamTimeout):
+			return failSpeech(c, 504, "Layanan suara terlalu lama merespons. Silakan coba lagi.")
+		default:
+			return failSpeech(c, 502, "Layanan suara gagal membuat token. Silakan coba lagi.")
+		}
+	}
+	return c.JSON(TokenResponse{Success: true, Message: "token pembacaan berhasil dibuat", Data: data})
 }

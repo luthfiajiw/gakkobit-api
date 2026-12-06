@@ -17,13 +17,19 @@ import (
 	"nihon-no-hikari-api/internal/activity"
 	"nihon-no-hikari-api/internal/auth"
 	"nihon-no-hikari-api/internal/course"
+	"nihon-no-hikari-api/internal/grammar"
+	"nihon-no-hikari-api/internal/kanji"
 	"nihon-no-hikari-api/internal/kotoba"
+	"nihon-no-hikari-api/internal/listening"
 	"nihon-no-hikari-api/internal/notification"
 	"nihon-no-hikari-api/internal/question"
+	"nihon-no-hikari-api/internal/reading"
+	"nihon-no-hikari-api/internal/speaking"
 	"nihon-no-hikari-api/internal/speech"
 	"nihon-no-hikari-api/internal/srs"
 	"nihon-no-hikari-api/internal/user"
 	"nihon-no-hikari-api/pkg/db"
+	"nihon-no-hikari-api/pkg/jatokenizer"
 	"nihon-no-hikari-api/pkg/mailer"
 	"nihon-no-hikari-api/pkg/middleware"
 	"nihon-no-hikari-api/pkg/supabasestorage"
@@ -33,6 +39,7 @@ import (
 	swaggo "github.com/gofiber/contrib/v3/swaggo"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/logger"
+	"github.com/google/uuid"
 )
 
 var (
@@ -72,6 +79,11 @@ func main() {
 	courseRepo := course.NewRepository(pool)
 	questionRepo := question.NewRepository(pool)
 	kotobaRepo := kotoba.NewRepository(pool)
+	kanjiRepo := kanji.NewRepository(pool)
+	grammarRepo := grammar.NewRepository(pool)
+	readingRepo := reading.NewRepository(pool)
+	listeningRepo := listening.NewRepository(pool)
+	speakingRepo := speaking.NewRepository(pool)
 	activityRepo := activity.NewRepository(pool)
 	srsRepo := srs.NewRepository(pool)
 	notificationRepo := notification.NewRepository(pool)
@@ -91,13 +103,53 @@ func main() {
 		From:     cfg.SMTPFrom,
 	})
 	userService := user.NewService(tx, userRepo, userGoogleVerifier, smtpMailer)
-	activityService := activity.NewService(tx, activityRepo)
+	activityService := activity.NewServiceWithSpeakingQuota(tx, activityRepo, cfg.SpeakingDailyQuota)
 	courseService := course.NewService(tx, courseRepo, questionRepo, activityService)
 	questionService := question.NewService(tx, questionRepo, activityService)
 	storage := supabasestorage.New(cfg.SupabaseURL, cfg.SupabaseServiceKey, nil)
 	kotobaService := kotoba.NewService(tx, kotobaRepo, storage, cfg.KotobaCoverBucket)
+	kanjiService := kanji.NewService(tx, kanjiRepo, srs.AllowAllLevelAccess{})
+	grammarService := grammar.NewService(tx, grammarRepo, srs.AllowAllLevelAccess{})
+	jaTokenizer, err := jatokenizer.NewIPATokenizer()
+	if err != nil {
+		log.Fatalf("Can't initialize Japanese tokenizer: %v", err)
+	}
+	readingService := reading.NewService(tx, readingRepo, jaTokenizer, srs.AllowAllLevelAccess{})
+	azureTTS := listening.NewAzureTTSRenderer(cfg.AzureSpeechKey, cfg.AzureSpeechRegion, nil)
+	listeningService := listening.NewService(tx, listeningRepo, activityService, srs.AllowAllLevelAccess{}, azureTTS, storage, cfg.ChoukaiAudioBucket, cfg.ChoukaiImageBucket)
+	kanjiSetResolver := srs.KanjiSetResolverFunc(func(ctx context.Context, setID uuid.UUID) (srs.KanjiSetInfo, error) {
+		resolved, err := kanjiService.ResolveSet(ctx, setID)
+		if err != nil {
+			if errors.Is(err, kanji.ErrSetNotFound) {
+				return srs.KanjiSetInfo{}, srs.ErrSourceNotFound
+			}
+			return srs.KanjiSetInfo{}, err
+		}
+		return srs.KanjiSetInfo{
+			SetID:     resolved.SetID,
+			LevelID:   resolved.LevelID,
+			LevelCode: resolved.LevelCode,
+			SetNumber: resolved.SetNumber,
+			KanjiIDs:  resolved.KanjiIDs,
+		}, nil
+	})
+	grammarTopicResolver := srs.GrammarTopicResolverFunc(func(ctx context.Context, topicID uuid.UUID) (srs.GrammarTopicInfo, error) {
+		resolved, err := grammarService.ResolveTopicForSRS(ctx, topicID)
+		if err != nil {
+			if errors.Is(err, grammar.ErrTopicNotFound) {
+				return srs.GrammarTopicInfo{}, srs.ErrSourceNotFound
+			}
+			return srs.GrammarTopicInfo{}, err
+		}
+		return srs.GrammarTopicInfo{
+			TopicID:   resolved.TopicID,
+			LevelID:   resolved.LevelID,
+			LevelCode: resolved.LevelCode,
+			PointIDs:  resolved.PointIDs,
+		}, nil
+	})
 	srsScheduler := srs.NewScheduler()
-	srsService := srs.NewService(tx, srsRepo, srsScheduler, activityService, srs.AllowAllLevelAccess{})
+	srsService := srs.NewServiceWithResolvers(tx, srsRepo, srsScheduler, activityService, srs.AllowAllLevelAccess{}, kanjiSetResolver, grammarTopicResolver)
 	notificationSecret := cfg.NotificationHMACSecret
 	if notificationSecret == "" {
 		notificationSecret = cfg.JWTSecretKey
@@ -113,7 +165,13 @@ func main() {
 	questionHandler := question.NewHandler(questionService, authMiddleware)
 	userHandler := user.NewHandler(pool, userService, authMiddleware)
 	speechHandler := speech.NewHandler(cfg, courseRepo, authMiddleware)
+	speakingService := speaking.NewService(tx, speakingRepo, activityService, speechHandler, srs.AllowAllLevelAccess{}, storage, cfg.SpeakingDailyQuota, cfg.SpeakingMaxDurationSec)
 	kotobaHandler := kotoba.NewHandler(kotobaService, authMiddleware)
+	kanjiHandler := kanji.NewHandler(kanjiService, authMiddleware)
+	grammarHandler := grammar.NewHandler(grammarService, authMiddleware)
+	readingHandler := reading.NewHandler(readingService, authMiddleware)
+	listeningHandler := listening.NewHandler(listeningService, authMiddleware)
+	speakingHandler := speaking.NewHandler(speakingService, authMiddleware)
 	activityHandler := activity.NewHandler(activityService, authMiddleware)
 	srsHandler := srs.NewHandler(srsService, authMiddleware)
 	notificationHandler := notification.NewHandler(notificationService)
@@ -132,6 +190,11 @@ func main() {
 	userHandler.RegisterRoutes(app)
 	speechHandler.RegisterRoutes(app)
 	kotobaHandler.RegisterRoutes(app)
+	kanjiHandler.RegisterRoutes(app)
+	grammarHandler.RegisterRoutes(app)
+	readingHandler.RegisterRoutes(app)
+	listeningHandler.RegisterRoutes(app)
+	speakingHandler.RegisterRoutes(app)
 	activityHandler.RegisterRoutes(app)
 	srsHandler.RegisterRoutes(app)
 	notificationHandler.RegisterRoutes(app)

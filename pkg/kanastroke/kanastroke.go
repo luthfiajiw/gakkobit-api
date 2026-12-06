@@ -12,6 +12,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 const MaxSVGBytes = 256 * 1024
@@ -42,6 +44,14 @@ func ValidCharacter(script, character string) bool {
 		(script == "katakana" && unicode.Is(unicode.Katakana, r)))
 }
 
+func ValidKanjiCharacter(character string) bool {
+	if !utf8.ValidString(character) || norm.NFC.String(character) != character || utf8.RuneCountInString(character) != 1 {
+		return false
+	}
+	r, _ := utf8.DecodeRuneInString(character)
+	return unicode.Is(unicode.Han, r)
+}
+
 func attr(element xml.StartElement, name string) string {
 	for _, attribute := range element.Attr {
 		if attribute.Name.Local == name {
@@ -51,18 +61,38 @@ func attr(element xml.StartElement, name string) string {
 	return ""
 }
 
-// Convert reads only stroke geometry. XML directives are never resolved, and no
-// uploaded markup, styles, scripts, or external resources reach the renderer.
+// Convert reads only stroke geometry for kana characters. XML directives are never
+// resolved, and no uploaded markup, styles, scripts, or external resources reach the renderer.
 func Convert(svg, script, character string) (Data, error) {
+	if len(svg) > MaxSVGBytes {
+		return Data{ViewBox: 109, Strokes: []Stroke{}}, ErrTooLarge
+	}
+	if !ValidCharacter(script, character) {
+		return Data{ViewBox: 109, Strokes: []Stroke{}}, errors.New("karakter harus berupa satu kana sesuai script")
+	}
+	r, _ := utf8.DecodeRuneInString(character)
+	return convertCode(svg, fmt.Sprintf("%05x", r))
+}
+
+// ConvertKanji reads KanjiVG stroke geometry for a single NFC Han character,
+// producing the exact same viewBox 109 / 32-point format used by kana templates.
+func ConvertKanji(svg, character string) (Data, error) {
+	if len(svg) > MaxSVGBytes {
+		return Data{ViewBox: 109, Strokes: []Stroke{}}, ErrTooLarge
+	}
+	character = norm.NFC.String(strings.TrimSpace(character))
+	if !ValidKanjiCharacter(character) {
+		return Data{ViewBox: 109, Strokes: []Stroke{}}, errors.New("karakter harus berupa satu kanji yang valid")
+	}
+	r, _ := utf8.DecodeRuneInString(character)
+	return convertCode(svg, fmt.Sprintf("%05x", r))
+}
+
+func convertCode(svg, code string) (Data, error) {
 	data := Data{ViewBox: 109, Strokes: []Stroke{}}
 	if len(svg) > MaxSVGBytes {
 		return data, ErrTooLarge
 	}
-	if !ValidCharacter(script, character) {
-		return data, errors.New("karakter harus berupa satu kana sesuai script")
-	}
-	r, _ := utf8.DecodeRuneInString(character)
-	code := fmt.Sprintf("%05x", r)
 	groupID := "kvg:StrokePaths_" + code
 	decoder := xml.NewDecoder(strings.NewReader(svg))
 	depth, strokeDepth, groups := 0, 0, 0

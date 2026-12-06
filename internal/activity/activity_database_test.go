@@ -271,3 +271,78 @@ func TestLessonXPOnceMigrationAndDatabase(t *testing.T) {
 
 	testdb.Migrate(t, pool, 23, "up")
 }
+
+func TestPracticeCompleteMigration25AndDatabase(t *testing.T) {
+	pool := testdb.New(t, 25)
+	ctx := context.Background()
+
+	userID, _, _, _ := testdb.Fixture(t, pool)
+	itemID := uuid.New()
+
+	// 2026-05-10 10:00 UTC = 2026-05-10 17:00 WIB -> local_day 2026-05-10
+	now := time.Date(2026, 5, 10, 10, 0, 0, 0, time.UTC)
+	svc := &service{tx: db.NewTx(pool), repo: NewRepository(pool), clock: func() time.Time { return now }}
+
+	// 1. First completion awards 2 XP and starts streak
+	res1, err := svc.CompletePractice(ctx, userID, PracticeCompleteRequest{
+		Kind:   KindKanjiPractice,
+		ItemID: itemID,
+	})
+	if err != nil || !res1.Recorded || res1.XPAwarded != 2 || res1.TodayXP != 2 || res1.CurrentStreak != 1 {
+		t.Fatalf("first CompletePractice failed: res=%+v err=%v", res1, err)
+	}
+
+	// Verify stored idempotency_key format <kind>:<item_id>:<local_day>
+	var storedKey string
+	var storedXP int16
+	if err := pool.QueryRow(ctx, `
+		SELECT idempotency_key, xp
+		FROM activity_events
+		WHERE user_id = $1 AND kind = $2 AND ref_id = $3
+	`, userID, KindKanjiPractice, itemID).Scan(&storedKey, &storedXP); err != nil {
+		t.Fatalf("expected practice event row: %v", err)
+	}
+	if storedKey != "kanji_practice:"+itemID.String()+":2026-05-10" || storedXP != 2 {
+		t.Fatalf("unexpected stored event: key=%q xp=%d", storedKey, storedXP)
+	}
+
+	// 2. Repeat before 04:00 WIB rollover (03:30 WIB on May 11 -> still May 10) -> idempotent 0 XP
+	now = time.Date(2026, 5, 10, 20, 30, 0, 0, time.UTC)
+	resDup, err := svc.CompletePractice(ctx, userID, PracticeCompleteRequest{
+		Kind:   KindKanjiPractice,
+		ItemID: itemID,
+	})
+	if err != nil || resDup.Recorded || resDup.XPAwarded != 0 || resDup.TodayXP != 2 || resDup.CurrentStreak != 1 {
+		t.Fatalf("duplicate pre-rollover CompletePractice failed: res=%+v err=%v", resDup, err)
+	}
+
+	// 3. After 04:00 WIB rollover (04:00 WIB on May 11 -> May 11) -> awards 2 XP and increments streak to 2
+	now = time.Date(2026, 5, 10, 21, 0, 0, 0, time.UTC)
+	resNextDay, err := svc.CompletePractice(ctx, userID, PracticeCompleteRequest{
+		Kind:   KindKanjiPractice,
+		ItemID: itemID,
+	})
+	if err != nil || !resNextDay.Recorded || resNextDay.XPAwarded != 2 || resNextDay.TodayXP != 2 || resNextDay.CurrentStreak != 2 {
+		t.Fatalf("next-day CompletePractice failed: res=%+v err=%v", resNextDay, err)
+	}
+
+	// 4. Verify all other new kinds pass the DB CHECK constraint
+	for _, kind := range []string{KindGrammarPractice, KindReadingComplete, KindListeningAttempt, KindSpeakingPractice} {
+		ref := uuid.New()
+		r, err := svc.Record(ctx, RecordInput{
+			UserID:          userID,
+			Kind:            kind,
+			RefID:           &ref,
+			XP:              XPPracticeComplete,
+			DedupByLocalDay: true,
+			OccurredAt:      now,
+		})
+		if err != nil || !r.Recorded || r.XPAwarded != 2 {
+			t.Fatalf("Record(%s) failed: res=%+v err=%v", kind, r, err)
+		}
+	}
+
+	// 5. Verify migration 25 down/up roundtrip succeeds cleanly even with new practice kinds present
+	testdb.Migrate(t, pool, 25, "down")
+	testdb.Migrate(t, pool, 25, "up")
+}

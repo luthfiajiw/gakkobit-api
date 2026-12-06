@@ -24,17 +24,20 @@ type Service interface {
 	GetStats(ctx context.Context, userID uuid.UUID) (StatsData, error)
 	SubmitReview(ctx context.Context, userID uuid.UUID, req SubmitReviewRequest) (SubmitReviewData, error)
 	GetTopicStatus(ctx context.Context, userID, topicID uuid.UUID) (TopicEnrollmentStatus, error)
+	Enroll(ctx context.Context, userID uuid.UUID, req EnrollRequest) (EnrollmentStatus, error)
 	EnrollTopic(ctx context.Context, userID, topicID uuid.UUID) (TopicEnrollmentStatus, error)
 	ResetTopic(ctx context.Context, userID, topicID uuid.UUID) error
 }
 
 type service struct {
-	tx          db.WithTx
-	repo        Repository
-	scheduler   Scheduler
-	activity    ActivityService
-	levelAccess LevelAccessChecker
-	clock       func() time.Time
+	tx            db.WithTx
+	repo          Repository
+	scheduler     Scheduler
+	activity      ActivityService
+	levelAccess   LevelAccessChecker
+	kanjiSets     KanjiSetResolver
+	grammarTopics GrammarTopicResolver
+	clock         func() time.Time
 }
 
 func NewService(
@@ -43,6 +46,23 @@ func NewService(
 	scheduler Scheduler,
 	activitySvc ActivityService,
 	levelAccess LevelAccessChecker,
+	kanjiSets ...KanjiSetResolver,
+) Service {
+	var kanjiResolver KanjiSetResolver
+	if len(kanjiSets) > 0 {
+		kanjiResolver = kanjiSets[0]
+	}
+	return NewServiceWithResolvers(tx, repo, scheduler, activitySvc, levelAccess, kanjiResolver, nil)
+}
+
+func NewServiceWithResolvers(
+	tx db.WithTx,
+	repo Repository,
+	scheduler Scheduler,
+	activitySvc ActivityService,
+	levelAccess LevelAccessChecker,
+	kanjiSets KanjiSetResolver,
+	grammarTopics GrammarTopicResolver,
 ) Service {
 	if scheduler == nil {
 		scheduler = NewScheduler()
@@ -51,12 +71,14 @@ func NewService(
 		levelAccess = AllowAllLevelAccess{}
 	}
 	return &service{
-		tx:          tx,
-		repo:        repo,
-		scheduler:   scheduler,
-		activity:    activitySvc,
-		levelAccess: levelAccess,
-		clock:       time.Now,
+		tx:            tx,
+		repo:          repo,
+		scheduler:     scheduler,
+		activity:      activitySvc,
+		levelAccess:   levelAccess,
+		kanjiSets:     kanjiSets,
+		grammarTopics: grammarTopics,
+		clock:         time.Now,
 	}
 }
 
@@ -117,9 +139,19 @@ func (s *service) GetSession(ctx context.Context, userID uuid.UUID) (SessionData
 		if furigana == nil {
 			furigana = make([]Furigana, 0)
 		}
-		cards = append(cards, SessionCard{
-			VocabularyID:     row.VocabularyID,
-			TopicID:          row.TopicID,
+		itemType := row.ItemType
+		if itemType == "" {
+			itemType = ItemTypeVocabulary
+		}
+		sourceType := row.SourceType
+		if sourceType == "" {
+			sourceType = SourceTypeKotobaTopic
+		}
+		card := SessionCard{
+			ItemType:         itemType,
+			ItemID:           row.ItemID,
+			SourceType:       sourceType,
+			SourceID:         row.SourceID,
 			TopicTitle:       row.TopicTitle,
 			Level:            row.Level,
 			IsNew:            isNew,
@@ -131,9 +163,38 @@ func (s *service) GetSession(ctx context.Context, userID uuid.UUID) (SessionData
 			Translation:      row.Translation,
 			Example:          row.Example,
 			Type:             row.Type,
+			KanjiCard:        row.KanjiCard,
+			GrammarCard:      row.GrammarCard,
 			DueAt:            row.CardState.DueAt.UTC(),
 			PreviewIntervals: s.scheduler.PreviewIntervals(row.CardState, now),
-		})
+		}
+		if card.KanjiCard != nil {
+			if card.KanjiCard.MeaningsID == nil {
+				card.KanjiCard.MeaningsID = make([]string, 0)
+			}
+			if card.KanjiCard.Onyomi == nil {
+				card.KanjiCard.Onyomi = make([]string, 0)
+			}
+			if card.KanjiCard.Kunyomi == nil {
+				card.KanjiCard.Kunyomi = make([]string, 0)
+			}
+			if card.KanjiCard.Examples == nil {
+				card.KanjiCard.Examples = make([]KanjiCardExample, 0)
+			}
+		}
+		if card.GrammarCard != nil {
+			if card.GrammarCard.Formula == nil {
+				card.GrammarCard.Formula = make([]string, 0)
+			}
+			if card.GrammarCard.ExampleFurigana == nil {
+				card.GrammarCard.ExampleFurigana = make([]Furigana, 0)
+			}
+		}
+		if itemType == ItemTypeVocabulary {
+			card.VocabularyID = row.ItemID
+			card.TopicID = row.SourceID
+		}
+		cards = append(cards, card)
 	}
 
 	return SessionData{
@@ -155,7 +216,7 @@ func (s *service) SubmitReview(ctx context.Context, userID uuid.UUID, req Submit
 	if existing, err := s.repo.FindReviewLogByIdempotency(ctx, userID, req.IdempotencyKey); err != nil {
 		return SubmitReviewData{}, err
 	} else if existing != nil {
-		return s.buildIdempotentReviewResponse(ctx, userID, req.VocabularyID, existing)
+		return s.buildIdempotentReviewResponse(ctx, userID, req.ItemType, req.ItemID, existing)
 	}
 
 	var (
@@ -172,7 +233,7 @@ func (s *service) SubmitReview(ctx context.Context, userID uuid.UUID, req Submit
 			return err
 		}
 
-		card, err := repo.LockCardForReview(ctx, userID, req.VocabularyID)
+		card, err := repo.LockCardForReview(ctx, userID, req.ItemType, req.ItemID)
 		if err != nil {
 			return err
 		}
@@ -187,7 +248,7 @@ func (s *service) SubmitReview(ctx context.Context, userID uuid.UUID, req Submit
 			return nil
 		}
 
-		if !card.TopicActive || !card.TopicVisible {
+		if !card.SourceActive || !card.SourceVisible {
 			return ErrCardSuspended
 		}
 
@@ -202,11 +263,12 @@ func (s *service) SubmitReview(ctx context.Context, userID uuid.UUID, req Submit
 		}
 		nextState = scheduled
 
-		vocabID := req.VocabularyID
+		itemID := req.ItemID
 		reviewLog := ReviewLog{
 			ID:              uuid.New(),
 			UserID:          userID,
-			VocabularyID:    &vocabID,
+			ItemType:        req.ItemType,
+			ItemID:          &itemID,
 			Rating:          req.Rating,
 			StateBefore:     card.CardState.State,
 			StateAfter:      nextState.State,
@@ -218,14 +280,14 @@ func (s *service) SubmitReview(ctx context.Context, userID uuid.UUID, req Submit
 			IdempotencyKey:  req.IdempotencyKey,
 		}
 
-		return repo.UpdateCardAndInsertLog(ctx, userID, req.VocabularyID, nextState, now, reviewLog)
+		return repo.UpdateCardAndInsertLog(ctx, userID, req.ItemType, req.ItemID, nextState, now, reviewLog)
 	})
 	if err != nil {
 		return SubmitReviewData{}, err
 	}
 
 	if existingLog != nil {
-		return s.buildIdempotentReviewResponse(ctx, userID, req.VocabularyID, existingLog)
+		return s.buildIdempotentReviewResponse(ctx, userID, req.ItemType, req.ItemID, existingLog)
 	}
 
 	var (
@@ -236,16 +298,20 @@ func (s *service) SubmitReview(ctx context.Context, userID uuid.UUID, req Submit
 	)
 
 	if s.activity != nil {
-		vocabRef := req.VocabularyID
-		// Deduplicate both srs_new and srs_review per (user_id, vocabulary_id, local_day)
+		itemRef := req.ItemID
+		// Deduplicate both srs_new and srs_review per (user_id, item, local_day)
 		// so pressing Again repeatedly on a new or due card never farms XP.
-		xpKey := fmt.Sprintf("srs:%s:%s", req.VocabularyID.String(), localDayStr)
+		// Keep legacy key format "srs:<id>:<day>" for vocabulary items for seamless rollout.
+		xpKey := fmt.Sprintf("srs:%s:%s", req.ItemID.String(), localDayStr)
+		if req.ItemType != ItemTypeVocabulary {
+			xpKey = fmt.Sprintf("srs:%s:%s:%s", req.ItemType, req.ItemID.String(), localDayStr)
+		}
 		switch {
 		case wasNew:
 			res, recErr := s.activity.Record(ctx, activity.RecordInput{
 				UserID:         userID,
 				Kind:           activity.KindSRSNew,
-				RefID:          &vocabRef,
+				RefID:          &itemRef,
 				XP:             activity.XPSRSNew,
 				IdempotencyKey: xpKey,
 				OccurredAt:     now,
@@ -261,7 +327,7 @@ func (s *service) SubmitReview(ctx context.Context, userID uuid.UUID, req Submit
 			res, recErr := s.activity.Record(ctx, activity.RecordInput{
 				UserID:         userID,
 				Kind:           activity.KindSRSReview,
-				RefID:          &vocabRef,
+				RefID:          &itemRef,
 				XP:             activity.XPSRSReview,
 				IdempotencyKey: xpKey,
 				OccurredAt:     now,
@@ -286,8 +352,15 @@ func (s *service) SubmitReview(ctx context.Context, userID uuid.UUID, req Submit
 
 	requeue := req.Rating == RatingAgain || nextState.DueAt.Sub(now) <= RequeueWindow
 
+	var vocabID uuid.UUID
+	if req.ItemType == ItemTypeVocabulary {
+		vocabID = req.ItemID
+	}
+
 	return SubmitReviewData{
-		VocabularyID:     req.VocabularyID,
+		ItemType:         req.ItemType,
+		ItemID:           req.ItemID,
+		VocabularyID:     vocabID,
 		Rating:           req.Rating,
 		State:            nextState.State,
 		Stability:        nextState.Stability,
@@ -302,10 +375,21 @@ func (s *service) SubmitReview(ctx context.Context, userID uuid.UUID, req Submit
 	}, nil
 }
 
-func (s *service) buildIdempotentReviewResponse(ctx context.Context, userID, fallbackVocabID uuid.UUID, log *ReviewLog) (SubmitReviewData, error) {
-	vocabID := fallbackVocabID
-	if log.VocabularyID != nil {
-		vocabID = *log.VocabularyID
+func (s *service) buildIdempotentReviewResponse(ctx context.Context, userID uuid.UUID, fallbackItemType ItemType, fallbackItemID uuid.UUID, log *ReviewLog) (SubmitReviewData, error) {
+	itemType := fallbackItemType
+	if log.ItemType != "" {
+		itemType = log.ItemType
+	}
+	if itemType == "" {
+		itemType = ItemTypeVocabulary
+	}
+	itemID := fallbackItemID
+	if log.ItemID != nil {
+		itemID = *log.ItemID
+	}
+	var vocabID uuid.UUID
+	if itemType == ItemTypeVocabulary {
+		vocabID = itemID
 	}
 	nextDueAt := log.ReviewedAt.UTC().Add(time.Duration(log.ScheduledDays) * 24 * time.Hour)
 	if log.CurrentDueAt != nil {
@@ -325,6 +409,8 @@ func (s *service) buildIdempotentReviewResponse(ctx context.Context, userID, fal
 	}
 
 	return SubmitReviewData{
+		ItemType:         itemType,
+		ItemID:           itemID,
 		VocabularyID:     vocabID,
 		Rating:           log.Rating,
 		State:            log.StateAfter,
@@ -350,6 +436,102 @@ func (s *service) GetTopicStatus(ctx context.Context, userID, topicID uuid.UUID)
 	}
 	_, _, dayEndUTC := activity.LocalDay(s.now(), cfg.Timezone)
 	return s.repo.GetTopicStatus(ctx, userID, topicID, dayEndUTC)
+}
+
+func (s *service) Enroll(ctx context.Context, userID uuid.UUID, req EnrollRequest) (EnrollmentStatus, error) {
+	if err := req.Validate(); err != nil {
+		return EnrollmentStatus{}, fmt.Errorf("%w: %v", ErrInvalidEnrollmentInput, err)
+	}
+
+	switch req.SourceType {
+	case SourceTypeKotobaTopic:
+		status, err := s.EnrollTopic(ctx, userID, req.SourceID)
+		if err != nil {
+			return EnrollmentStatus{}, err
+		}
+		return EnrollmentStatus{
+			SourceType:    SourceTypeKotobaTopic,
+			SourceID:      status.TopicID,
+			Enrolled:      status.Enrolled,
+			EnrolledAt:    status.EnrolledAt,
+			TotalCards:    status.TotalCards,
+			NewCards:      status.NewCards,
+			LearningCards: status.LearningCards,
+			ReviewCards:   status.ReviewCards,
+			MasteredCards: status.MasteredCards,
+			DueCards:      status.DueCards,
+		}, nil
+	case SourceTypeKanjiSet:
+		if s.kanjiSets == nil {
+			return EnrollmentStatus{}, ErrSourceTypeNotSupported
+		}
+		setInfo, err := s.kanjiSets.ResolveKanjiSet(ctx, req.SourceID)
+		if err != nil {
+			return EnrollmentStatus{}, err
+		}
+		allowed, err := s.levelAccess.CanAccessLevel(ctx, userID, setInfo.LevelID)
+		if err != nil {
+			return EnrollmentStatus{}, err
+		}
+		if !allowed {
+			return EnrollmentStatus{}, ErrLevelAccessRequired
+		}
+		cfg, err := s.repo.GetUserConfig(ctx, userID)
+		if err != nil {
+			return EnrollmentStatus{}, err
+		}
+		_, _, dayEndUTC := activity.LocalDay(s.now(), cfg.Timezone)
+
+		var status EnrollmentStatus
+		err = s.execTx(ctx, func(repo Repository) error {
+			if err := repo.EnrollKanjiSet(ctx, userID, setInfo.SetID, setInfo.KanjiIDs); err != nil {
+				return err
+			}
+			var err error
+			status, err = repo.GetKanjiSetStatus(ctx, userID, setInfo.SetID, dayEndUTC)
+			return err
+		})
+		if err != nil {
+			return EnrollmentStatus{}, err
+		}
+		return status, nil
+	case SourceTypeGrammarTopic:
+		if s.grammarTopics == nil {
+			return EnrollmentStatus{}, ErrSourceTypeNotSupported
+		}
+		topicInfo, err := s.grammarTopics.ResolveGrammarTopic(ctx, req.SourceID)
+		if err != nil {
+			return EnrollmentStatus{}, err
+		}
+		allowed, err := s.levelAccess.CanAccessLevel(ctx, userID, topicInfo.LevelID)
+		if err != nil {
+			return EnrollmentStatus{}, err
+		}
+		if !allowed {
+			return EnrollmentStatus{}, ErrLevelAccessRequired
+		}
+		cfg, err := s.repo.GetUserConfig(ctx, userID)
+		if err != nil {
+			return EnrollmentStatus{}, err
+		}
+		_, _, dayEndUTC := activity.LocalDay(s.now(), cfg.Timezone)
+
+		var status EnrollmentStatus
+		err = s.execTx(ctx, func(repo Repository) error {
+			if err := repo.EnrollGrammarTopic(ctx, userID, topicInfo.TopicID, topicInfo.PointIDs); err != nil {
+				return err
+			}
+			var err error
+			status, err = repo.GetGrammarTopicStatus(ctx, userID, topicInfo.TopicID, dayEndUTC)
+			return err
+		})
+		if err != nil {
+			return EnrollmentStatus{}, err
+		}
+		return status, nil
+	default:
+		return EnrollmentStatus{}, ErrInvalidEnrollmentInput
+	}
 }
 
 func (s *service) EnrollTopic(ctx context.Context, userID, topicID uuid.UUID) (TopicEnrollmentStatus, error) {

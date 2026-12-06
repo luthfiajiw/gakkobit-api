@@ -19,7 +19,7 @@ func execSQL(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 }
 
 func TestNotificationDatabaseEligibilityDedupAndAdvisoryLock(t *testing.T) {
-	pool := testdb.New(t, 22)
+	pool := testdb.New(t, 27)
 	ctx := context.Background()
 
 	// Reference time: 2026-05-10 12:30 UTC = 2026-05-10 19:30 WIB (within [19, 21) window for Asia/Jakarta)
@@ -50,8 +50,8 @@ func TestNotificationDatabaseEligibilityDedupAndAdvisoryLock(t *testing.T) {
 		vocabID := uuid.New()
 		execSQL(t, pool, `INSERT INTO kotoba_vocabularies(id, topic_id, kanji, hiragana, furigana, romaji, translation, example_japanese, example_indonesian, type, order_index)
 			VALUES($1, $2, '語', 'ご', '[]', 'go', 'kata', '語。', 'Kata.', 'noun', $3)`, vocabID, topicID, i)
-		execSQL(t, pool, `INSERT INTO srs_cards(user_id, vocabulary_id, topic_id, state, stability, difficulty, due_at, introduced_at)
-			VALUES($1, $2, $3, 2, 5.0, 5.0, $4, $5)`, userDue, vocabID, topicID, now.Add(-time.Hour), now.Add(-48*time.Hour))
+		execSQL(t, pool, `INSERT INTO srs_cards(user_id, item_type, item_id, source_type, source_id, state, stability, difficulty, due_at, introduced_at)
+			VALUES($1, 'vocabulary', $2, 'kotoba_topic', $3, 2, 5.0, 5.0, $4, $5)`, userDue, vocabID, topicID, now.Add(-time.Hour), now.Add(-48*time.Hour))
 	}
 
 	// Seed streak_at_risk (anchored yesterday 2026-05-09) for userStreak, userActiveToday, userDisabled, userWrongHour

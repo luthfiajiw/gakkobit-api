@@ -13,8 +13,16 @@ Register static paths such as `preview` and `reorder` before parameterized paths
 | `course` | Courses, learning modules, lessons, lesson content preview, levels, catalog, prerequisites, and module/lesson reorder |
 | `question` | Question sets, questions, options, publication versions, attempts, writing snapshots, and kana stroke templates |
 | `kotoba` | User and administrative Kotoba topics, vocabulary, media, and cleanup |
+| `kanji` | User and administrative Kanji catalog, 214 Kangxi radicals, automatic Kotoba examples, and deterministic 20-kanji SRS sets |
+| `grammar` | User and administrative Bunpou grammar topics, points, sanitized HTML notes, sentence-building examples, and SRS topic resolution |
+| `reading` | User and administrative Dokkai passages, Kagome IPADIC auto-annotation with Kotoba glosses & token overrides, and comprehension questions |
+| `listening` | User and administrative Choukai listening sets, SSML multi-voice Azure TTS hash-cached audio rendering, Supabase media uploads, and practice/simulation attempts |
+| `speaking` | Pronunciation assessment quota/token issuance (reusing `speech`), best score recording without audio storage, and cross-module Shadowing deck aggregation |
+| `srs` | Polymorphic FSRS review queue, enrollments (`kotoba_topic`, `kanji_set`, `grammar_topic`), review logs, and mastery stats |
+| `activity` | Daily XP, streak/freeze evaluation, heatmap, idempotent practice completion (`/api/v1/practice/complete`), and cross-module learning progress summary (`/api/v1/activity/learning-progress`) |
+| `notification` | Daily reminder worker and unsubscribe flows |
 | `user` | User administration and roles |
-| `speech` | Lesson speech tokens |
+| `speech` | Azure Speech STS token exchange (`POST /api/v1/speech/token`, lesson speech tokens, and shared `ExchangeToken` for `speaking`) |
 
 Course composes the unfiltered administrative catalog through question's read-only
 `CatalogReader`. It does not implement question-set management or dispatch writes

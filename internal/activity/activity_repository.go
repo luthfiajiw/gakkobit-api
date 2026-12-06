@@ -23,6 +23,7 @@ type Repository interface {
 	InsertEventIfNotExists(ctx context.Context, id uuid.UUID, userID uuid.UUID, kind string, refID *uuid.UUID, xp int16, localDay time.Time, idempotencyKey string, createdAt time.Time) (bool, error)
 	SumTodayXP(ctx context.Context, userID uuid.UUID, localDay time.Time) (int, error)
 	ListHeatmapEntries(ctx context.Context, userID uuid.UUID, startDate, endDate time.Time) ([]HeatmapEntry, error)
+	GetLearningProgress(ctx context.Context, userID uuid.UUID, localDay time.Time, speakingDailyLimit int) (LearningProgress, error)
 }
 
 type dbRepository struct {
@@ -212,4 +213,125 @@ func (r *dbRepository) ListHeatmapEntries(ctx context.Context, userID uuid.UUID,
 		return nil, err
 	}
 	return entries, nil
+}
+
+func (r *dbRepository) GetLearningProgress(ctx context.Context, userID uuid.UUID, localDay time.Time, speakingDailyLimit int) (LearningProgress, error) {
+	dayStr := dateOnly(localDay).Format("2006-01-02")
+	var out LearningProgress
+	err := r.q.QueryRow(ctx, `
+		SELECT
+			(
+				SELECT COUNT(*)::int
+				FROM srs_cards c
+				JOIN kotoba_vocabularies v ON v.id = c.item_id
+				JOIN kotoba_topics t ON t.id = v.topic_id
+				WHERE c.user_id = $1 AND c.item_type = 'vocabulary' AND t.is_active = true AND t.is_visible = true
+			) AS kotoba_enrolled,
+			(
+				SELECT COUNT(*)::int
+				FROM srs_cards c
+				JOIN kotoba_vocabularies v ON v.id = c.item_id
+				JOIN kotoba_topics t ON t.id = v.topic_id
+				WHERE c.user_id = $1 AND c.item_type = 'vocabulary' AND t.is_active = true AND t.is_visible = true
+				  AND c.state = 2 AND c.stability >= $3
+			) AS kotoba_mastered,
+			(
+				SELECT COUNT(*)::int
+				FROM srs_cards c
+				JOIN kanji k ON k.id = c.item_id
+				WHERE c.user_id = $1 AND c.item_type = 'kanji' AND k.is_published = true
+			) AS kanji_enrolled,
+			(
+				SELECT COUNT(*)::int
+				FROM srs_cards c
+				JOIN kanji k ON k.id = c.item_id
+				WHERE c.user_id = $1 AND c.item_type = 'kanji' AND k.is_published = true
+				  AND c.state = 2 AND c.stability >= $3
+			) AS kanji_mastered,
+			(
+				SELECT COUNT(*)::int
+				FROM kanji
+				WHERE is_published = true
+			) AS kanji_total_published,
+			(
+				SELECT COUNT(*)::int
+				FROM srs_cards c
+				JOIN grammar_points gp ON gp.id = c.item_id
+				JOIN grammar_topics gt ON gt.id = gp.topic_id
+				WHERE c.user_id = $1 AND c.item_type = 'grammar' AND gp.is_published = true AND gt.is_published = true
+			) AS grammar_enrolled,
+			(
+				SELECT COUNT(*)::int
+				FROM srs_cards c
+				JOIN grammar_points gp ON gp.id = c.item_id
+				JOIN grammar_topics gt ON gt.id = gp.topic_id
+				WHERE c.user_id = $1 AND c.item_type = 'grammar' AND gp.is_published = true AND gt.is_published = true
+				  AND c.state = 2 AND c.stability >= $3
+			) AS grammar_mastered,
+			(
+				SELECT COUNT(*)::int
+				FROM grammar_points gp
+				JOIN grammar_topics gt ON gt.id = gp.topic_id
+				WHERE gp.is_published = true AND gt.is_published = true
+			) AS grammar_total_published,
+			(
+				SELECT COUNT(DISTINCT r.id)::int
+				FROM readings r
+				JOIN activity_events ae ON ae.ref_id = r.id
+				WHERE r.is_published = true AND ae.user_id = $1 AND ae.kind = 'reading_complete'
+			) AS reading_completed,
+			(
+				SELECT COUNT(*)::int
+				FROM readings
+				WHERE is_published = true
+			) AS reading_total_published,
+			(
+				SELECT COUNT(DISTINCT ls.id)::int
+				FROM listening_sets ls
+				JOIN listening_attempts la ON la.set_id = ls.id
+				WHERE ls.is_published = true AND la.user_id = $1 AND la.submitted_at IS NOT NULL
+			) AS listening_completed_sets,
+			(
+				SELECT COUNT(*)::int
+				FROM listening_sets
+				WHERE is_published = true
+			) AS listening_total_published_sets,
+			(
+				SELECT COUNT(*)::int
+				FROM speaking_best_scores
+				WHERE user_id = $1
+			) AS speaking_practiced_items,
+			(
+				SELECT COALESCE(ROUND(AVG(best_overall_score)::numeric, 2), 0)::float8
+				FROM speaking_best_scores
+				WHERE user_id = $1
+			) AS speaking_average_best_score,
+			(
+				SELECT COALESCE(
+					(SELECT used_count FROM speaking_daily_usage WHERE user_id = $1 AND local_day = $2::date),
+					0
+				)::int
+			) AS speaking_daily_quota_used
+	`, userID, dayStr, MasteryStabilityDays).Scan(
+		&out.Kotoba.EnrolledCards,
+		&out.Kotoba.MasteredCards,
+		&out.Kanji.EnrolledCards,
+		&out.Kanji.MasteredCards,
+		&out.Kanji.TotalPublished,
+		&out.Grammar.EnrolledCards,
+		&out.Grammar.MasteredCards,
+		&out.Grammar.TotalPublished,
+		&out.Reading.CompletedCount,
+		&out.Reading.TotalPublished,
+		&out.Listening.CompletedSets,
+		&out.Listening.TotalPublishedSets,
+		&out.Speaking.PracticedItems,
+		&out.Speaking.AverageBestScore,
+		&out.Speaking.DailyQuotaUsed,
+	)
+	if err != nil {
+		return LearningProgress{}, err
+	}
+	out.Speaking.DailyQuotaLimit = speakingDailyLimit
+	return out, nil
 }

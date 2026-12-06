@@ -67,14 +67,23 @@ func (a *stubActivity) GetToday(_ context.Context, _ uuid.UUID) (activity.TodayS
 	}, nil
 }
 
+type cardKey struct {
+	itemType ItemType
+	itemID   uuid.UUID
+}
+
 type mockSRSRepo struct {
 	cfg            UserSRSConfig
 	topics         map[uuid.UUID]TopicInfo
-	cards          map[uuid.UUID]LockedCard
+	cards          map[cardKey]LockedCard
 	logs           map[string]ReviewLog
 	rows           []SessionCardRow
 	summary        Summary
 	status         TopicEnrollmentStatus
+	kanjiSetStatus     EnrollmentStatus
+	grammarTopicStatus EnrollmentStatus
+	enrolledKanji      []uuid.UUID
+	enrolledGrammar    []uuid.UUID
 	resetOK        bool
 	masteryRows    []LevelMastery
 	totalReviews   int
@@ -86,7 +95,7 @@ func newMockSRSRepo() *mockSRSRepo {
 	return &mockSRSRepo{
 		cfg:    UserSRSConfig{Timezone: "Asia/Jakarta", DailyNewLimit: 10},
 		topics: make(map[uuid.UUID]TopicInfo),
-		cards:  make(map[uuid.UUID]LockedCard),
+		cards:  make(map[cardKey]LockedCard),
 		logs:   make(map[string]ReviewLog),
 	}
 }
@@ -109,6 +118,48 @@ func (m *mockSRSRepo) EnrollTopic(_ context.Context, _, topicID uuid.UUID) error
 	now := time.Now().UTC()
 	m.status = TopicEnrollmentStatus{TopicID: topicID, Enrolled: true, EnrolledAt: &now, TotalCards: 5, NewCards: 5}
 	return nil
+}
+
+func (m *mockSRSRepo) EnrollKanjiSet(_ context.Context, _, setID uuid.UUID, kanjiIDs []uuid.UUID) error {
+	now := time.Now().UTC()
+	m.enrolledKanji = kanjiIDs
+	m.kanjiSetStatus = EnrollmentStatus{
+		SourceType: SourceTypeKanjiSet,
+		SourceID:   setID,
+		Enrolled:   true,
+		EnrolledAt: &now,
+		TotalCards: len(kanjiIDs),
+		NewCards:   len(kanjiIDs),
+	}
+	return nil
+}
+
+func (m *mockSRSRepo) GetKanjiSetStatus(_ context.Context, _, setID uuid.UUID, _ time.Time) (EnrollmentStatus, error) {
+	if m.kanjiSetStatus.SourceID == uuid.Nil {
+		return EnrollmentStatus{SourceType: SourceTypeKanjiSet, SourceID: setID}, nil
+	}
+	return m.kanjiSetStatus, nil
+}
+
+func (m *mockSRSRepo) EnrollGrammarTopic(_ context.Context, _, topicID uuid.UUID, pointIDs []uuid.UUID) error {
+	now := time.Now().UTC()
+	m.enrolledGrammar = pointIDs
+	m.grammarTopicStatus = EnrollmentStatus{
+		SourceType: SourceTypeGrammarTopic,
+		SourceID:   topicID,
+		Enrolled:   true,
+		EnrolledAt: &now,
+		TotalCards: len(pointIDs),
+		NewCards:   len(pointIDs),
+	}
+	return nil
+}
+
+func (m *mockSRSRepo) GetGrammarTopicStatus(_ context.Context, _, topicID uuid.UUID, _ time.Time) (EnrollmentStatus, error) {
+	if m.grammarTopicStatus.SourceID == uuid.Nil {
+		return EnrollmentStatus{SourceType: SourceTypeGrammarTopic, SourceID: topicID}, nil
+	}
+	return m.grammarTopicStatus, nil
 }
 
 func (m *mockSRSRepo) ResetTopic(context.Context, uuid.UUID, uuid.UUID) error {
@@ -136,29 +187,32 @@ func (m *mockSRSRepo) FindReviewLogByIdempotency(_ context.Context, _ uuid.UUID,
 	if !ok {
 		return nil, nil
 	}
-	if card, exists := m.cards[*l.VocabularyID]; exists {
-		due := card.CardState.DueAt
-		l.CurrentDueAt = &due
+	if l.ItemID != nil {
+		if card, exists := m.cards[cardKey{itemType: l.ItemType, itemID: *l.ItemID}]; exists {
+			due := card.CardState.DueAt
+			l.CurrentDueAt = &due
+		}
 	}
 	return &l, nil
 }
 
-func (m *mockSRSRepo) LockCardForReview(_ context.Context, _, vocabID uuid.UUID) (LockedCard, error) {
-	c, ok := m.cards[vocabID]
+func (m *mockSRSRepo) LockCardForReview(_ context.Context, _ uuid.UUID, itemType ItemType, itemID uuid.UUID) (LockedCard, error) {
+	c, ok := m.cards[cardKey{itemType: itemType, itemID: itemID}]
 	if !ok {
 		return LockedCard{}, ErrCardNotFound
 	}
 	return c, nil
 }
 
-func (m *mockSRSRepo) UpdateCardAndInsertLog(_ context.Context, _, vocabID uuid.UUID, next CardState, introducedAt time.Time, log ReviewLog) error {
-	c := m.cards[vocabID]
+func (m *mockSRSRepo) UpdateCardAndInsertLog(_ context.Context, _ uuid.UUID, itemType ItemType, itemID uuid.UUID, next CardState, introducedAt time.Time, log ReviewLog) error {
+	k := cardKey{itemType: itemType, itemID: itemID}
+	c := m.cards[k]
 	c.CardState = next
 	if c.IntroducedAt == nil {
 		t := introducedAt
 		c.IntroducedAt = &t
 	}
-	m.cards[vocabID] = c
+	m.cards[k] = c
 	m.logs[log.IdempotencyKey] = log
 	return nil
 }
@@ -207,6 +261,121 @@ func TestSRSServiceEnrollChecksLevelAccessAndTopicVisibility(t *testing.T) {
 			t.Fatalf("unexpected status: %+v", status)
 		}
 	})
+
+	t.Run("polymorphic Enroll supports kotoba_topic with LevelAccessChecker and rejects unimplemented/invalid types", func(t *testing.T) {
+		deniedSvc := NewService(nil, repo, nil, nil, stubLevelAccess{allow: false})
+		if _, err := deniedSvc.Enroll(context.Background(), userID, EnrollRequest{
+			SourceType: SourceTypeKotobaTopic,
+			SourceID:   topicID,
+		}); !errors.Is(err, ErrLevelAccessRequired) {
+			t.Fatalf("expected ErrLevelAccessRequired, got %v", err)
+		}
+
+		svc := NewService(nil, repo, nil, nil, nil)
+		res, err := svc.Enroll(context.Background(), userID, EnrollRequest{
+			SourceType: SourceTypeKotobaTopic,
+			SourceID:   topicID,
+		})
+		if err != nil {
+			t.Fatalf("Enroll(kotoba_topic) error = %v", err)
+		}
+		if res.SourceType != SourceTypeKotobaTopic || res.SourceID != topicID || !res.Enrolled || res.TotalCards != 5 {
+			t.Fatalf("unexpected enrollment status: %+v", res)
+		}
+
+		for _, unimpl := range []SourceType{SourceTypeKanjiSet, SourceTypeGrammarTopic} {
+			if _, err := svc.Enroll(context.Background(), userID, EnrollRequest{
+				SourceType: unimpl,
+				SourceID:   uuid.New(),
+			}); !errors.Is(err, ErrSourceTypeNotSupported) {
+				t.Fatalf("Enroll(%s) err = %v; want ErrSourceTypeNotSupported", unimpl, err)
+			}
+		}
+
+		// With KanjiSetResolver wired, kanji_set enrolls and respects LevelAccessChecker
+		kanjiSetID := uuid.New()
+		kanjiIDs := []uuid.UUID{uuid.New(), uuid.New()}
+		resolver := KanjiSetResolverFunc(func(_ context.Context, id uuid.UUID) (KanjiSetInfo, error) {
+			if id != kanjiSetID {
+				return KanjiSetInfo{}, ErrSourceNotFound
+			}
+			return KanjiSetInfo{SetID: kanjiSetID, LevelID: levelID, LevelCode: "N5", SetNumber: 1, KanjiIDs: kanjiIDs}, nil
+		})
+		kanjiSvcDenied := NewService(nil, repo, nil, nil, stubLevelAccess{allow: false}, resolver)
+		if _, err := kanjiSvcDenied.Enroll(context.Background(), userID, EnrollRequest{
+			SourceType: SourceTypeKanjiSet,
+			SourceID:   kanjiSetID,
+		}); !errors.Is(err, ErrLevelAccessRequired) {
+			t.Fatalf("expected ErrLevelAccessRequired for kanji_set, got %v", err)
+		}
+
+		kanjiSvc := NewService(nil, repo, nil, nil, nil, resolver)
+		kRes, err := kanjiSvc.Enroll(context.Background(), userID, EnrollRequest{
+			SourceType: SourceTypeKanjiSet,
+			SourceID:   kanjiSetID,
+		})
+		if err != nil {
+			t.Fatalf("Enroll(kanji_set) error = %v", err)
+		}
+		if kRes.SourceType != SourceTypeKanjiSet || kRes.SourceID != kanjiSetID || !kRes.Enrolled || kRes.TotalCards != 2 {
+			t.Fatalf("unexpected kanji_set enrollment status: %+v", kRes)
+		}
+		if _, err := kanjiSvc.Enroll(context.Background(), userID, EnrollRequest{
+			SourceType: SourceTypeKanjiSet,
+			SourceID:   uuid.New(),
+		}); !errors.Is(err, ErrSourceNotFound) {
+			t.Fatalf("expected ErrSourceNotFound for missing kanji_set, got %v", err)
+		}
+
+		// With GrammarTopicResolver wired, grammar_topic enrolls and respects LevelAccessChecker
+		grammarTopicID := uuid.New()
+		grammarPointIDs := []uuid.UUID{uuid.New(), uuid.New(), uuid.New()}
+		grammarResolver := GrammarTopicResolverFunc(func(_ context.Context, id uuid.UUID) (GrammarTopicInfo, error) {
+			if id != grammarTopicID {
+				return GrammarTopicInfo{}, ErrSourceNotFound
+			}
+			return GrammarTopicInfo{TopicID: grammarTopicID, LevelID: levelID, LevelCode: "N5", PointIDs: grammarPointIDs}, nil
+		})
+		grammarSvcDenied := NewServiceWithResolvers(nil, repo, nil, nil, stubLevelAccess{allow: false}, resolver, grammarResolver)
+		if _, err := grammarSvcDenied.Enroll(context.Background(), userID, EnrollRequest{
+			SourceType: SourceTypeGrammarTopic,
+			SourceID:   grammarTopicID,
+		}); !errors.Is(err, ErrLevelAccessRequired) {
+			t.Fatalf("expected ErrLevelAccessRequired for grammar_topic, got %v", err)
+		}
+
+		grammarSvc := NewServiceWithResolvers(nil, repo, nil, nil, nil, resolver, grammarResolver)
+		gRes, err := grammarSvc.Enroll(context.Background(), userID, EnrollRequest{
+			SourceType: SourceTypeGrammarTopic,
+			SourceID:   grammarTopicID,
+		})
+		if err != nil {
+			t.Fatalf("Enroll(grammar_topic) error = %v", err)
+		}
+		if gRes.SourceType != SourceTypeGrammarTopic || gRes.SourceID != grammarTopicID || !gRes.Enrolled || gRes.TotalCards != 3 {
+			t.Fatalf("unexpected grammar_topic enrollment status: %+v", gRes)
+		}
+		if _, err := grammarSvc.Enroll(context.Background(), userID, EnrollRequest{
+			SourceType: SourceTypeGrammarTopic,
+			SourceID:   uuid.New(),
+		}); !errors.Is(err, ErrSourceNotFound) {
+			t.Fatalf("expected ErrSourceNotFound for missing grammar_topic, got %v", err)
+		}
+
+		if _, err := svc.Enroll(context.Background(), userID, EnrollRequest{
+			SourceType: SourceType("unknown"),
+			SourceID:   uuid.New(),
+		}); !errors.Is(err, ErrInvalidEnrollmentInput) {
+			t.Fatalf("Enroll(unknown) err = %v; want ErrInvalidEnrollmentInput", err)
+		}
+
+		if _, err := svc.Enroll(context.Background(), userID, EnrollRequest{
+			SourceType: SourceTypeKotobaTopic,
+			SourceID:   uuid.Nil,
+		}); !errors.Is(err, ErrInvalidEnrollmentInput) {
+			t.Fatalf("Enroll(nil source_id) err = %v; want ErrInvalidEnrollmentInput", err)
+		}
+	})
 }
 
 func TestSRSServiceAntiFarmingAndIdempotency(t *testing.T) {
@@ -216,14 +385,16 @@ func TestSRSServiceAntiFarmingAndIdempotency(t *testing.T) {
 	now := time.Date(2026, 5, 10, 10, 0, 0, 0, time.UTC)
 
 	repo := newMockSRSRepo()
-	repo.cards[vocabID] = LockedCard{
-		UserID:       userID,
-		VocabularyID: vocabID,
-		TopicID:      topicID,
-		TopicActive:  true,
-		TopicVisible: true,
-		IntroducedAt: nil, // New card
-		CardState:    CardState{State: StateNew, DueAt: now},
+	repo.cards[cardKey{itemType: ItemTypeVocabulary, itemID: vocabID}] = LockedCard{
+		UserID:        userID,
+		ItemType:      ItemTypeVocabulary,
+		ItemID:        vocabID,
+		SourceType:    SourceTypeKotobaTopic,
+		SourceID:      topicID,
+		SourceActive:  true,
+		SourceVisible: true,
+		IntroducedAt:  nil, // New card
+		CardState:     CardState{State: StateNew, DueAt: now},
 	}
 	act := newStubActivity()
 	svc := &service{
@@ -244,7 +415,7 @@ func TestSRSServiceAntiFarmingAndIdempotency(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first review error = %v", err)
 	}
-	if res1.XPAwarded != 2 || res1.TodayXP != 2 || !res1.RequeueInSession {
+	if res1.XPAwarded != 2 || res1.TodayXP != 2 || !res1.RequeueInSession || res1.ItemType != ItemTypeVocabulary || res1.ItemID != vocabID || res1.VocabularyID != vocabID {
 		t.Fatalf("unexpected res1: %+v", res1)
 	}
 
@@ -299,25 +470,124 @@ func TestSRSServiceAntiFarmingAndIdempotency(t *testing.T) {
 	}
 }
 
+func TestSRSServicePolymorphicReviewPayloads(t *testing.T) {
+	userID := uuid.New()
+	vocabID := uuid.New()
+	kanjiID := uuid.New()
+	topicID := uuid.New()
+	setID := uuid.New()
+	now := time.Date(2026, 5, 10, 10, 0, 0, 0, time.UTC)
+
+	repo := newMockSRSRepo()
+	repo.cards[cardKey{itemType: ItemTypeVocabulary, itemID: vocabID}] = LockedCard{
+		UserID:        userID,
+		ItemType:      ItemTypeVocabulary,
+		ItemID:        vocabID,
+		SourceType:    SourceTypeKotobaTopic,
+		SourceID:      topicID,
+		SourceActive:  true,
+		SourceVisible: true,
+		CardState:     CardState{State: StateNew, DueAt: now},
+	}
+	repo.cards[cardKey{itemType: ItemTypeKanji, itemID: kanjiID}] = LockedCard{
+		UserID:        userID,
+		ItemType:      ItemTypeKanji,
+		ItemID:        kanjiID,
+		SourceType:    SourceTypeKanjiSet,
+		SourceID:      setID,
+		SourceActive:  true,
+		SourceVisible: true,
+		CardState:     CardState{State: StateNew, DueAt: now},
+	}
+	act := newStubActivity()
+	svc := &service{
+		repo:        repo,
+		scheduler:   NewScheduler(),
+		activity:    act,
+		levelAccess: AllowAllLevelAccess{},
+		clock:       func() time.Time { return now },
+	}
+
+	// Polymorphic item_id without vocabulary_id works for vocabulary and populates VocabularyID for backward compat
+	vRes, err := svc.SubmitReview(context.Background(), userID, SubmitReviewRequest{
+		ItemType:       ItemTypeVocabulary,
+		ItemID:         vocabID,
+		Rating:         RatingGood,
+		DurationMs:     900,
+		IdempotencyKey: "poly-vocab-1",
+	})
+	if err != nil {
+		t.Fatalf("polymorphic vocab review error = %v", err)
+	}
+	if vRes.ItemType != ItemTypeVocabulary || vRes.ItemID != vocabID || vRes.VocabularyID != vocabID || vRes.XPAwarded != 2 {
+		t.Fatalf("unexpected vRes: %+v", vRes)
+	}
+
+	// Polymorphic kanji review uses namespaced XP key
+	kRes, err := svc.SubmitReview(context.Background(), userID, SubmitReviewRequest{
+		ItemType:       ItemTypeKanji,
+		ItemID:         kanjiID,
+		Rating:         RatingGood,
+		DurationMs:     1100,
+		IdempotencyKey: "poly-kanji-1",
+	})
+	if err != nil {
+		t.Fatalf("polymorphic kanji review error = %v", err)
+	}
+	if kRes.ItemType != ItemTypeKanji || kRes.ItemID != kanjiID || kRes.VocabularyID != uuid.Nil || kRes.XPAwarded != 2 {
+		t.Fatalf("unexpected kRes: %+v", kRes)
+	}
+	if len(act.calls) != 2 || act.calls[1].IdempotencyKey != "srs:kanji:"+kanjiID.String()+":2026-05-10" {
+		t.Fatalf("unexpected activity calls: %+v", act.calls)
+	}
+
+	// Mismatched item_id and vocabulary_id is rejected
+	if _, err := svc.SubmitReview(context.Background(), userID, SubmitReviewRequest{
+		ItemType:       ItemTypeVocabulary,
+		ItemID:         vocabID,
+		VocabularyID:   kanjiID,
+		Rating:         RatingGood,
+		DurationMs:     1000,
+		IdempotencyKey: "bad-mismatch",
+	}); !errors.Is(err, ErrInvalidReviewInput) {
+		t.Fatalf("expected ErrInvalidReviewInput on mismatch, got %v", err)
+	}
+
+	// Invalid item_type is rejected
+	if _, err := svc.SubmitReview(context.Background(), userID, SubmitReviewRequest{
+		ItemType:       ItemType("audio"),
+		ItemID:         vocabID,
+		Rating:         RatingGood,
+		DurationMs:     1000,
+		IdempotencyKey: "bad-type",
+	}); !errors.Is(err, ErrInvalidReviewInput) {
+		t.Fatalf("expected ErrInvalidReviewInput on invalid item_type, got %v", err)
+	}
+}
+
 func TestSRSServiceGetSessionAndPreviews(t *testing.T) {
 	userID := uuid.New()
 	now := time.Date(2026, 5, 10, 10, 0, 0, 0, time.UTC)
 	repo := newMockSRSRepo()
 	repo.summary = Summary{DueCount: 0, NewAvailableCount: 1, DailyNewLimit: 10}
+	vocabRowID := uuid.New()
+	topicRowID := uuid.New()
 	repo.rows = []SessionCardRow{
 		{
-			VocabularyID: uuid.New(),
-			TopicID:      uuid.New(),
-			TopicTitle:   "Salam",
-			Level:        "N5",
-			CardState:    CardState{State: StateNew, DueAt: now},
-			Kanji:        "水",
-			Hiragana:     "みず",
-			Furigana:     []Furigana{{Text: "水", Reading: "みず"}},
-			Romaji:       "mizu",
-			Translation:  "air",
-			Example:      Example{Japanese: "水を飲みます。", Indonesian: "Minum air."},
-			Type:         "noun",
+			ItemType:    ItemTypeVocabulary,
+			ItemID:      vocabRowID,
+			SourceType:  SourceTypeKotobaTopic,
+			SourceID:    topicRowID,
+			TopicTitle:  "Salam",
+			Level:       "N5",
+			CardState:   CardState{State: StateNew, DueAt: now},
+			Kanji:       "水",
+			Hiragana:    "みず",
+			Furigana:    []Furigana{{Text: "水", Reading: "みず"}},
+			Romaji:      "mizu",
+			Translation: "air",
+			Example:     Example{Japanese: "水を飲みます。", Indonesian: "Minum air."},
+			Type:        "noun",
 		},
 	}
 
@@ -334,6 +604,9 @@ func TestSRSServiceGetSessionAndPreviews(t *testing.T) {
 	if session.SessionTotal != 1 || len(session.Cards) != 1 || !session.Cards[0].IsNew || session.DueRemaining != 0 || session.NewRemaining != 0 {
 		t.Fatalf("unexpected single-batch session: %+v", session)
 	}
+	if session.Cards[0].ItemType != ItemTypeVocabulary || session.Cards[0].ItemID != vocabRowID || session.Cards[0].VocabularyID != vocabRowID || session.Cards[0].SourceType != SourceTypeKotobaTopic || session.Cards[0].SourceID != topicRowID || session.Cards[0].TopicID != topicRowID {
+		t.Fatalf("unexpected polymorphic/backward-compat fields on session card: %+v", session.Cards[0])
+	}
 	if session.Cards[0].PreviewIntervals.Good.Label != "10 mnt" {
 		t.Fatalf("unexpected preview intervals: %+v", session.Cards[0].PreviewIntervals)
 	}
@@ -343,8 +616,10 @@ func TestSRSServiceGetSessionAndPreviews(t *testing.T) {
 	overflowRows := make([]SessionCardRow, 0, MaxSessionBatch+2)
 	for i := 0; i < MaxSessionBatch; i++ {
 		overflowRows = append(overflowRows, SessionCardRow{
-			VocabularyID: uuid.New(),
-			TopicID:      uuid.New(),
+			ItemType:     ItemTypeVocabulary,
+			ItemID:       uuid.New(),
+			SourceType:   SourceTypeKotobaTopic,
+			SourceID:     uuid.New(),
 			TopicTitle:   "Due Topic",
 			Level:        "N5",
 			IntroducedAt: &intro,
@@ -357,8 +632,10 @@ func TestSRSServiceGetSessionAndPreviews(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		overflowRows = append(overflowRows, SessionCardRow{
-			VocabularyID: uuid.New(),
-			TopicID:      uuid.New(),
+			ItemType:     ItemTypeVocabulary,
+			ItemID:       uuid.New(),
+			SourceType:   SourceTypeKotobaTopic,
+			SourceID:     uuid.New(),
 			TopicTitle:   "New Topic",
 			Level:        "N5",
 			IntroducedAt: nil,
@@ -430,5 +707,19 @@ func TestSRSServiceGetStatsCanonicalLevelsAndAccuracyRounding(t *testing.T) {
 	}
 	if zeroStats.Accuracy30d.AccuracyPercent != 0 {
 		t.Fatalf("expected 0 accuracy when total_reviews=0, got %v", zeroStats.Accuracy30d.AccuracyPercent)
+	}
+}
+
+func TestBuildClozeSentence(t *testing.T) {
+	start, end := 5, 9
+	sentence := "ここで食べてもいいです。"
+	if got := BuildClozeSentence(sentence, "", &start, &end); got != "ここで食べ（　　　）です。" {
+		t.Fatalf("offset cloze = %q; want ここで食べ（　　　）です。", got)
+	}
+	if got := BuildClozeSentence(sentence, "てもいい", nil, nil); got != "ここで食べ（　　　）です。" {
+		t.Fatalf("substring cloze = %q; want ここで食べ（　　　）です。", got)
+	}
+	if got := BuildClozeSentence(sentence, "", nil, nil); got != sentence {
+		t.Fatalf("fallback cloze = %q; want %q", got, sentence)
 	}
 }

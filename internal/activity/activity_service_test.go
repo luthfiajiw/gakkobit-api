@@ -1,6 +1,7 @@
 package activity
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http/httptest"
@@ -250,6 +251,9 @@ type mockActivityRepo struct {
 		localDay string
 		xp       int16
 	}
+	progress         map[uuid.UUID]LearningProgress
+	lastProgressDay  string
+	lastProgressLim  int
 }
 
 func newMockActivityRepo() *mockActivityRepo {
@@ -257,6 +261,7 @@ func newMockActivityRepo() *mockActivityRepo {
 		settings:   make(map[uuid.UUID]UserSettings),
 		streaks:    make(map[uuid.UUID]StreakState),
 		freezeDays: make(map[uuid.UUID][]string),
+		progress:   make(map[uuid.UUID]LearningProgress),
 		events: make(map[string]struct {
 			userID   uuid.UUID
 			kind     string
@@ -371,6 +376,14 @@ func (m *mockActivityRepo) ListHeatmapEntries(_ context.Context, userID uuid.UUI
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Date < entries[j].Date })
 	return entries, nil
+}
+
+func (m *mockActivityRepo) GetLearningProgress(_ context.Context, userID uuid.UUID, localDay time.Time, speakingDailyLimit int) (LearningProgress, error) {
+	m.lastProgressDay = localDay.Format("2006-01-02")
+	m.lastProgressLim = speakingDailyLimit
+	p := m.progress[userID]
+	p.Speaking.DailyQuotaLimit = speakingDailyLimit
+	return p, nil
 }
 
 func TestActivityServiceRecordAndGetToday(t *testing.T) {
@@ -697,6 +710,215 @@ func TestActivityServiceRecordOncePerRef(t *testing.T) {
 		}
 		if res.Recorded || res.XPAwarded != 0 {
 			t.Fatalf("expected legacy row to block XP, got %+v", res)
+		}
+	})
+}
+
+func TestActivityServiceAndHandlerCompletePractice(t *testing.T) {
+	userID := uuid.New()
+	repo := newMockActivityRepo()
+	repo.settings[userID] = UserSettings{Timezone: "Asia/Jakarta", DailyXPGoal: 20}
+
+	// 2026-05-10 10:00 UTC = 2026-05-10 17:00 WIB -> local_day 2026-05-10
+	now := time.Date(2026, 5, 10, 10, 0, 0, 0, time.UTC)
+	svc := &service{repo: repo, clock: func() time.Time { return now }}
+
+	app := fiber.New()
+	NewHandler(svc, testAuth{userID: userID}).RegisterRoutes(app)
+
+	t.Run("unauthorized returns 401", func(t *testing.T) {
+		body, _ := json.Marshal(PracticeCompleteRequest{
+			Kind:   KindKanjiPractice,
+			ItemID: uuid.New(),
+		})
+		res, err := app.Test(httptest.NewRequest("POST", "/api/v1/practice/complete", bytes.NewReader(body)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != fiber.StatusUnauthorized {
+			t.Fatalf("status=%d; want 401", res.StatusCode)
+		}
+	})
+
+	t.Run("invalid kind, listening_attempt, or nil item_id returns 400", func(t *testing.T) {
+		badCases := []PracticeCompleteRequest{
+			{Kind: "unknown", ItemID: uuid.New()},
+			{Kind: KindLessonComplete, ItemID: uuid.New()},
+			{Kind: KindListeningAttempt, ItemID: uuid.New()},
+			{Kind: KindKanjiPractice, ItemID: uuid.Nil},
+		}
+		for _, tc := range badCases {
+			body, _ := json.Marshal(tc)
+			req := httptest.NewRequest("POST", "/api/v1/practice/complete", bytes.NewReader(body))
+			req.Header.Set("Authorization", "Bearer token")
+			req.Header.Set("Content-Type", "application/json")
+			res, err := app.Test(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.StatusCode != fiber.StatusBadRequest {
+				t.Fatalf("case %+v: status=%d; want 400", tc, res.StatusCode)
+			}
+		}
+	})
+
+	t.Run("awards 2 XP idempotently per kind:item:local_day with 04:00 rollover and updates streak", func(t *testing.T) {
+		itemID := uuid.New()
+		body, _ := json.Marshal(PracticeCompleteRequest{
+			Kind:   KindKanjiPractice,
+			ItemID: itemID,
+		})
+
+		// First completion on 2026-05-10 WIB -> +2 XP, streak 1
+		req1 := httptest.NewRequest("POST", "/api/v1/practice/complete", bytes.NewReader(body))
+		req1.Header.Set("Authorization", "Bearer token")
+		req1.Header.Set("Content-Type", "application/json")
+		res1, err := app.Test(req1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res1.StatusCode != fiber.StatusOK {
+			t.Fatalf("status=%d; want 200", res1.StatusCode)
+		}
+		var out1 PracticeCompleteResponse
+		if err := json.NewDecoder(res1.Body).Decode(&out1); err != nil {
+			t.Fatal(err)
+		}
+		if !out1.Success || !out1.Data.Recorded || out1.Data.Kind != KindKanjiPractice || out1.Data.ItemID != itemID || out1.Data.XPAwarded != 2 || out1.Data.TodayXP != 2 || out1.Data.DailyXPGoal != 20 || out1.Data.CurrentStreak != 1 {
+			t.Fatalf("unexpected out1: %+v", out1)
+		}
+		expectedKey := userID.String() + "|kanji_practice:" + itemID.String() + ":2026-05-10"
+		if _, ok := repo.events[expectedKey]; !ok {
+			t.Fatalf("expected idempotency key %q in repo events", expectedKey)
+		}
+
+		// Repeat before 04:00 WIB rollover (2026-05-10 20:30 UTC = 2026-05-11 03:30 WIB -> still 2026-05-10) -> 0 XP
+		now = time.Date(2026, 5, 10, 20, 30, 0, 0, time.UTC)
+		req2 := httptest.NewRequest("POST", "/api/v1/practice/complete", bytes.NewReader(body))
+		req2.Header.Set("Authorization", "Bearer token")
+		req2.Header.Set("Content-Type", "application/json")
+		res2, err := app.Test(req2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out2 PracticeCompleteResponse
+		if err := json.NewDecoder(res2.Body).Decode(&out2); err != nil {
+			t.Fatal(err)
+		}
+		if !out2.Success || out2.Data.Recorded || out2.Data.XPAwarded != 0 || out2.Data.TodayXP != 2 || out2.Data.CurrentStreak != 1 {
+			t.Fatalf("pre-rollover duplicate must return 0 XP: %+v", out2)
+		}
+
+		// All other 3 practice kinds work on same day independently
+		for idx, kind := range []string{KindGrammarPractice, KindReadingComplete, KindSpeakingPractice} {
+			otherBody, _ := json.Marshal(PracticeCompleteRequest{Kind: kind, ItemID: itemID})
+			reqOther := httptest.NewRequest("POST", "/api/v1/practice/complete", bytes.NewReader(otherBody))
+			reqOther.Header.Set("Authorization", "Bearer token")
+			reqOther.Header.Set("Content-Type", "application/json")
+			resOther, err := app.Test(reqOther)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var outOther PracticeCompleteResponse
+			if err := json.NewDecoder(resOther.Body).Decode(&outOther); err != nil {
+				t.Fatal(err)
+			}
+			wantToday := 2 + (idx+1)*2
+			if !outOther.Success || !outOther.Data.Recorded || outOther.Data.XPAwarded != 2 || outOther.Data.TodayXP != wantToday {
+				t.Fatalf("kind %s failed: %+v", kind, outOther)
+			}
+		}
+
+		// At 04:00 WIB rollover (2026-05-10 21:00 UTC = 2026-05-11 04:00 WIB -> 2026-05-11) -> +2 XP, streak 2
+		now = time.Date(2026, 5, 10, 21, 0, 0, 0, time.UTC)
+		req3 := httptest.NewRequest("POST", "/api/v1/practice/complete", bytes.NewReader(body))
+		req3.Header.Set("Authorization", "Bearer token")
+		req3.Header.Set("Content-Type", "application/json")
+		res3, err := app.Test(req3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out3 PracticeCompleteResponse
+		if err := json.NewDecoder(res3.Body).Decode(&out3); err != nil {
+			t.Fatal(err)
+		}
+		if !out3.Success || !out3.Data.Recorded || out3.Data.XPAwarded != 2 || out3.Data.TodayXP != 2 || out3.Data.CurrentStreak != 2 {
+			t.Fatalf("post-rollover completion should award 2 XP and increment streak to 2: %+v", out3)
+		}
+	})
+
+	t.Run("Record accepts listening_attempt kind for server-side scoring", func(t *testing.T) {
+		setID := uuid.New()
+		res, err := svc.Record(context.Background(), RecordInput{
+			UserID:          userID,
+			Kind:            KindListeningAttempt,
+			RefID:           &setID,
+			XP:              XPPracticeComplete,
+			DedupByLocalDay: true,
+		})
+		if err != nil || !res.Recorded || res.XPAwarded != 2 {
+			t.Fatalf("Record(listening_attempt) failed: res=%+v err=%v", res, err)
+		}
+	})
+}
+
+func TestActivityLearningProgressHandler(t *testing.T) {
+	repo := newMockActivityRepo()
+	userID := uuid.New()
+	repo.settings[userID] = UserSettings{Timezone: "Asia/Jakarta", DailyXPGoal: 20}
+	repo.progress[userID] = LearningProgress{
+		Kotoba:    KotobaProgress{EnrolledCards: 40, MasteredCards: 12},
+		Kanji:     KanjiProgress{EnrolledCards: 20, MasteredCards: 5, TotalPublished: 80},
+		Grammar:   GrammarProgress{EnrolledCards: 15, MasteredCards: 4, TotalPublished: 30},
+		Reading:   ReadingProgress{CompletedCount: 3, TotalPublished: 10},
+		Listening: ListeningProgress{CompletedSets: 2, TotalPublishedSets: 8},
+		Speaking:  SpeakingProgress{PracticedItems: 14, AverageBestScore: 84.2, DailyQuotaUsed: 3},
+	}
+
+	// 2026-05-10 20:30 UTC = 2026-05-11 03:30 WIB -> local_day 2026-05-10
+	now := time.Date(2026, 5, 10, 20, 30, 0, 0, time.UTC)
+	svc := &service{repo: repo, clock: func() time.Time { return now }, speakingDailyLimit: 60}
+	h := NewHandler(svc, testAuth{userID: userID})
+
+	app := fiber.New()
+	h.RegisterRoutes(app)
+
+	t.Run("requires auth", func(t *testing.T) {
+		res, err := app.Test(httptest.NewRequest("GET", "/api/v1/activity/learning-progress", nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != fiber.StatusUnauthorized {
+			t.Fatalf("status=%d, want 401", res.StatusCode)
+		}
+	})
+
+	t.Run("returns aggregated module progress with user local_day and configured quota limit", func(t *testing.T) {
+		req := httptest.NewRequest("GET", "/api/v1/activity/learning-progress", nil)
+		req.Header.Set("Authorization", "Bearer token")
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != fiber.StatusOK {
+			t.Fatalf("status=%d, want 200", res.StatusCode)
+		}
+		var out LearningProgressResponse
+		if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		if !out.Success ||
+			out.Data.Kotoba.EnrolledCards != 40 || out.Data.Kotoba.MasteredCards != 12 ||
+			out.Data.Kanji.TotalPublished != 80 ||
+			out.Data.Grammar.TotalPublished != 30 ||
+			out.Data.Reading.CompletedCount != 3 || out.Data.Reading.TotalPublished != 10 ||
+			out.Data.Listening.CompletedSets != 2 || out.Data.Listening.TotalPublishedSets != 8 ||
+			out.Data.Speaking.PracticedItems != 14 || out.Data.Speaking.AverageBestScore != 84.2 ||
+			out.Data.Speaking.DailyQuotaUsed != 3 || out.Data.Speaking.DailyQuotaLimit != 60 {
+			t.Fatalf("unexpected progress payload: %+v", out)
+		}
+		if repo.lastProgressDay != "2026-05-10" || repo.lastProgressLim != 60 {
+			t.Fatalf("unexpected localDay/limit passed to repo: day=%q lim=%d", repo.lastProgressDay, repo.lastProgressLim)
 		}
 	})
 }

@@ -28,6 +28,10 @@ func (h *Handler) RegisterRoutes(app *fiber.App) {
 	group := app.Group("/api/v1/activity", h.middleware.AuthMiddleware())
 	group.Get("/today", h.getToday)
 	group.Get("/heatmap", h.getHeatmap)
+	group.Get("/learning-progress", h.getLearningProgress)
+
+	practiceGroup := app.Group("/api/v1/practice", h.middleware.AuthMiddleware())
+	practiceGroup.Post("/complete", h.completePractice)
 }
 
 func getUserID(c fiber.Ctx) (uuid.UUID, error) {
@@ -111,6 +115,80 @@ func (h *Handler) getHeatmap(c fiber.Ctx) error {
 	}
 
 	return c.JSON(HeatmapResponse{
+		Success: true,
+		Data:    data,
+	})
+}
+
+// completePractice godoc
+// @Summary Catat penyelesaian latihan mandiri
+// @Description Mencatat penyelesaian latihan (kanji_practice, grammar_practice, reading_complete, speaking_practice) dengan pemberian tetap 2 XP sekali per item per hari lokal pengguna (rollover 04:00) dan memperbarui streak.
+// @Tags Activity
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param request body PracticeCompleteRequest true "Data penyelesaian latihan"
+// @Success 200 {object} PracticeCompleteResponse
+// @Failure 400 {object} utils.ErrorRes
+// @Failure 401 {object} utils.ErrorRes
+// @Failure 404 {object} utils.ErrorRes
+// @Failure 500 {object} utils.ErrorRes
+// @Router /practice/complete [post]
+func (h *Handler) completePractice(c fiber.Ctx) error {
+	userID, err := getUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+	}
+
+	var req PracticeCompleteRequest
+	if err := c.Bind().Body(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: "format data tidak valid"})
+	}
+
+	data, err := h.service.CompletePractice(c.Context(), userID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidPracticeInput):
+			return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		case errors.Is(err, utils.ErrUserNotFound):
+			return c.Status(fiber.StatusNotFound).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		default:
+			return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal mencatat penyelesaian latihan"})
+		}
+	}
+
+	return c.JSON(PracticeCompleteResponse{
+		Success: true,
+		Data:    data,
+	})
+}
+
+// getLearningProgress godoc
+// @Summary Ringkasan progres belajar lintas modul
+// @Description Mengembalikan ringkasan progres pengguna di modul Kotoba, Kanji, Bunpou, Dokkai, Choukai, dan Pelafalan/Shadowing untuk dashboard.
+// @Tags Activity
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} LearningProgressResponse
+// @Failure 401 {object} utils.ErrorRes
+// @Failure 404 {object} utils.ErrorRes
+// @Failure 500 {object} utils.ErrorRes
+// @Router /activity/learning-progress [get]
+func (h *Handler) getLearningProgress(c fiber.Ctx) error {
+	userID, err := getUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+	}
+
+	data, err := h.service.GetLearningProgress(c.Context(), userID)
+	if err != nil {
+		if errors.Is(err, utils.ErrUserNotFound) {
+			return c.Status(fiber.StatusNotFound).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal mengambil progres belajar"})
+	}
+
+	return c.JSON(LearningProgressResponse{
 		Success: true,
 		Data:    data,
 	})

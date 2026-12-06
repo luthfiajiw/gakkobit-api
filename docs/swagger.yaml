@@ -1,5 +1,17 @@
 basePath: /api/v1
 definitions:
+  internal_activity.GrammarProgress:
+    properties:
+      enrolled_cards:
+        example: 15
+        type: integer
+      mastered_cards:
+        example: 4
+        type: integer
+      total_published:
+        example: 30
+        type: integer
+    type: object
   internal_activity.HeatmapData:
     properties:
       days:
@@ -41,6 +53,124 @@ definitions:
       success:
         example: true
         type: boolean
+    type: object
+  internal_activity.KanjiProgress:
+    properties:
+      enrolled_cards:
+        example: 20
+        type: integer
+      mastered_cards:
+        example: 5
+        type: integer
+      total_published:
+        example: 80
+        type: integer
+    type: object
+  internal_activity.KotobaProgress:
+    properties:
+      enrolled_cards:
+        example: 40
+        type: integer
+      mastered_cards:
+        example: 12
+        type: integer
+    type: object
+  internal_activity.LearningProgress:
+    properties:
+      grammar:
+        $ref: '#/definitions/internal_activity.GrammarProgress'
+      kanji:
+        $ref: '#/definitions/internal_activity.KanjiProgress'
+      kotoba:
+        $ref: '#/definitions/internal_activity.KotobaProgress'
+      listening:
+        $ref: '#/definitions/internal_activity.ListeningProgress'
+      reading:
+        $ref: '#/definitions/internal_activity.ReadingProgress'
+      speaking:
+        $ref: '#/definitions/internal_activity.SpeakingProgress'
+    type: object
+  internal_activity.LearningProgressResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_activity.LearningProgress'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_activity.ListeningProgress:
+    properties:
+      completed_sets:
+        example: 2
+        type: integer
+      total_published_sets:
+        example: 8
+        type: integer
+    type: object
+  internal_activity.PracticeCompleteData:
+    properties:
+      current_streak:
+        example: 1
+        type: integer
+      daily_xp_goal:
+        example: 20
+        type: integer
+      item_id:
+        example: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+        type: string
+      kind:
+        example: kanji_practice
+        type: string
+      recorded:
+        example: true
+        type: boolean
+      today_xp:
+        example: 2
+        type: integer
+      xp_awarded:
+        example: 2
+        type: integer
+    type: object
+  internal_activity.PracticeCompleteRequest:
+    properties:
+      item_id:
+        example: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+        type: string
+      kind:
+        example: kanji_practice
+        type: string
+    type: object
+  internal_activity.PracticeCompleteResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_activity.PracticeCompleteData'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_activity.ReadingProgress:
+    properties:
+      completed_count:
+        example: 3
+        type: integer
+      total_published:
+        example: 10
+        type: integer
+    type: object
+  internal_activity.SpeakingProgress:
+    properties:
+      average_best_score:
+        example: 84.2
+        type: number
+      daily_quota_limit:
+        example: 50
+        type: integer
+      daily_quota_used:
+        example: 3
+        type: integer
+      practiced_items:
+        example: 14
+        type: integer
     type: object
   internal_activity.TodayResponse:
     properties:
@@ -574,6 +704,890 @@ definitions:
       success:
         example: true
         type: boolean
+    type: object
+  internal_grammar.AdminPointDetail:
+    properties:
+      created_at:
+        type: string
+      example_count:
+        type: integer
+      examples:
+        items:
+          $ref: '#/definitions/internal_grammar.GrammarExample'
+        type: array
+      explanation_html:
+        type: string
+      formula:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      is_published:
+        type: boolean
+      level:
+        type: string
+      level_id:
+        type: string
+      meaning_short:
+        type: string
+      notes_html:
+        type: string
+      order_index:
+        type: integer
+      pattern:
+        type: string
+      related_point_ids:
+        items:
+          type: string
+        type: array
+      related_points:
+        items:
+          $ref: '#/definitions/internal_grammar.RelatedPointSummary'
+        type: array
+      topic_id:
+        type: string
+      topic_title:
+        type: string
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  internal_grammar.AdminPointDetailResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_grammar.AdminPointDetail'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_grammar.AdminPointSummary:
+    properties:
+      created_at:
+        type: string
+      example_count:
+        type: integer
+      formula:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      is_published:
+        type: boolean
+      level:
+        type: string
+      level_id:
+        type: string
+      meaning_short:
+        type: string
+      order_index:
+        type: integer
+      pattern:
+        type: string
+      topic_id:
+        type: string
+      topic_title:
+        type: string
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  internal_grammar.AdminPointsResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_grammar.AdminPointSummary'
+        type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_grammar.AdminTopic:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      is_published:
+        type: boolean
+      level:
+        type: string
+      level_id:
+        type: string
+      order_index:
+        type: integer
+      point_count:
+        type: integer
+      title:
+        type: string
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  internal_grammar.AdminTopicResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_grammar.AdminTopic'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_grammar.AdminTopicsResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_grammar.AdminTopic'
+        type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_grammar.ErrorResponse:
+    properties:
+      error:
+        type: string
+      field_errors:
+        $ref: '#/definitions/internal_grammar.FieldErrors'
+      success:
+        example: false
+        type: boolean
+    type: object
+  internal_grammar.ExampleInput:
+    properties:
+      distractors:
+        items:
+          type: string
+        type: array
+      furigana:
+        items:
+          $ref: '#/definitions/internal_grammar.Furigana'
+        type: array
+      highlight_end:
+        type: integer
+      highlight_start:
+        type: integer
+      highlight_text:
+        type: string
+      indonesian:
+        type: string
+      japanese:
+        type: string
+      order_index:
+        type: integer
+      tokens:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_grammar.FieldErrors:
+    additionalProperties:
+      type: string
+    type: object
+  internal_grammar.Furigana:
+    properties:
+      reading:
+        type: string
+      text:
+        type: string
+    type: object
+  internal_grammar.GrammarExample:
+    properties:
+      distractors:
+        items:
+          type: string
+        type: array
+      furigana:
+        items:
+          $ref: '#/definitions/internal_grammar.Furigana'
+        type: array
+      highlight_end:
+        type: integer
+      highlight_start:
+        type: integer
+      highlight_text:
+        type: string
+      id:
+        type: string
+      indonesian:
+        type: string
+      japanese:
+        type: string
+      order_index:
+        type: integer
+      tokens:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_grammar.PointDetail:
+    properties:
+      created_at:
+        type: string
+      examples:
+        items:
+          $ref: '#/definitions/internal_grammar.GrammarExample'
+        type: array
+      explanation_html:
+        type: string
+      formula:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      level:
+        type: string
+      meaning_short:
+        type: string
+      notes_html:
+        type: string
+      order_index:
+        type: integer
+      pattern:
+        type: string
+      related_points:
+        items:
+          $ref: '#/definitions/internal_grammar.RelatedPointSummary'
+        type: array
+      topic_id:
+        type: string
+      topic_title:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  internal_grammar.PointDetailResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_grammar.PointDetail'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_grammar.PointInput:
+    properties:
+      examples:
+        items:
+          $ref: '#/definitions/internal_grammar.ExampleInput'
+        type: array
+      explanation_html:
+        type: string
+      formula:
+        items:
+          type: string
+        type: array
+      is_published:
+        type: boolean
+      level:
+        type: string
+      level_id:
+        type: string
+      meaning_short:
+        type: string
+      notes_html:
+        type: string
+      order_index:
+        type: integer
+      pattern:
+        type: string
+      related_point_ids:
+        items:
+          type: string
+        type: array
+      topic_id:
+        type: string
+      version:
+        type: integer
+    type: object
+  internal_grammar.PointSummary:
+    properties:
+      example_count:
+        type: integer
+      formula:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      level:
+        type: string
+      meaning_short:
+        type: string
+      order_index:
+        type: integer
+      pattern:
+        type: string
+      topic_id:
+        type: string
+      topic_title:
+        type: string
+    type: object
+  internal_grammar.PointsResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_grammar.PointSummary'
+        type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_grammar.RelatedPointSummary:
+    properties:
+      id:
+        type: string
+      level:
+        type: string
+      meaning_short:
+        type: string
+      pattern:
+        type: string
+      topic_id:
+        type: string
+    type: object
+  internal_grammar.StatusResponse:
+    properties:
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_grammar.TopicDetail:
+    properties:
+      created_at:
+        type: string
+      description:
+        type: string
+      due_cards:
+        type: integer
+      enrolled:
+        type: boolean
+      enrolled_at:
+        type: string
+      id:
+        type: string
+      learning_cards:
+        type: integer
+      level:
+        type: string
+      mastered_cards:
+        type: integer
+      new_cards:
+        type: integer
+      order_index:
+        type: integer
+      point_count:
+        type: integer
+      points:
+        items:
+          $ref: '#/definitions/internal_grammar.PointSummary'
+        type: array
+      review_cards:
+        type: integer
+      title:
+        type: string
+      total_cards:
+        type: integer
+      updated_at:
+        type: string
+    type: object
+  internal_grammar.TopicDetailResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_grammar.TopicDetail'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_grammar.TopicInput:
+    properties:
+      description:
+        type: string
+      is_published:
+        type: boolean
+      level:
+        type: string
+      level_id:
+        type: string
+      order_index:
+        type: integer
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
+  internal_grammar.TopicSummary:
+    properties:
+      description:
+        type: string
+      due_cards:
+        type: integer
+      enrolled:
+        type: boolean
+      enrolled_at:
+        type: string
+      id:
+        type: string
+      learning_cards:
+        type: integer
+      level:
+        type: string
+      mastered_cards:
+        type: integer
+      new_cards:
+        type: integer
+      order_index:
+        type: integer
+      point_count:
+        type: integer
+      review_cards:
+        type: integer
+      title:
+        type: string
+      total_cards:
+        type: integer
+    type: object
+  internal_grammar.TopicsResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_grammar.TopicSummary'
+        type: array
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_kanji.AdminKanjiDetail:
+    properties:
+      character:
+        type: string
+      created_at:
+        type: string
+      frequency:
+        type: integer
+      has_stroke_data:
+        type: boolean
+      id:
+        type: string
+      is_published:
+        type: boolean
+      kotoba_examples:
+        items:
+          $ref: '#/definitions/internal_kanji.KotobaExample'
+        type: array
+      kunyomi:
+        items:
+          type: string
+        type: array
+      level:
+        type: string
+      level_id:
+        type: string
+      manual_examples:
+        items:
+          $ref: '#/definitions/internal_kanji.ManualExample'
+        type: array
+      meanings_en:
+        items:
+          type: string
+        type: array
+      meanings_id:
+        items:
+          type: string
+        type: array
+      onyomi:
+        items:
+          type: string
+        type: array
+      order_index:
+        type: integer
+      radical:
+        $ref: '#/definitions/internal_kanji.Radical'
+      source_version:
+        type: string
+      stroke_count:
+        type: integer
+      stroke_data:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_kanastroke.Data'
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  internal_kanji.AdminKanjiDetailResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_kanji.AdminKanjiDetail'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_kanji.AdminKanjiListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_kanji.AdminKanjiSummary'
+        type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_kanji.AdminKanjiSummary:
+    properties:
+      character:
+        type: string
+      created_at:
+        type: string
+      frequency:
+        type: integer
+      has_stroke_data:
+        type: boolean
+      id:
+        type: string
+      is_published:
+        type: boolean
+      kunyomi:
+        items:
+          type: string
+        type: array
+      level:
+        type: string
+      level_id:
+        type: string
+      meanings_en:
+        items:
+          type: string
+        type: array
+      meanings_id:
+        items:
+          type: string
+        type: array
+      onyomi:
+        items:
+          type: string
+        type: array
+      order_index:
+        type: integer
+      radical:
+        $ref: '#/definitions/internal_kanji.Radical'
+      source_version:
+        type: string
+      stroke_count:
+        type: integer
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  internal_kanji.ErrorResponse:
+    properties:
+      error:
+        type: string
+      field_errors:
+        $ref: '#/definitions/internal_kanji.FieldErrors'
+      success:
+        example: false
+        type: boolean
+    type: object
+  internal_kanji.FieldErrors:
+    additionalProperties:
+      type: string
+    type: object
+  internal_kanji.Furigana:
+    properties:
+      reading:
+        type: string
+      text:
+        type: string
+    type: object
+  internal_kanji.KanjiDetail:
+    properties:
+      character:
+        type: string
+      created_at:
+        type: string
+      frequency:
+        type: integer
+      has_stroke_data:
+        type: boolean
+      id:
+        type: string
+      kotoba_examples:
+        items:
+          $ref: '#/definitions/internal_kanji.KotobaExample'
+        type: array
+      kunyomi:
+        items:
+          type: string
+        type: array
+      level:
+        type: string
+      manual_examples:
+        items:
+          $ref: '#/definitions/internal_kanji.ManualExample'
+        type: array
+      meanings_id:
+        items:
+          type: string
+        type: array
+      onyomi:
+        items:
+          type: string
+        type: array
+      order_index:
+        type: integer
+      radical:
+        $ref: '#/definitions/internal_kanji.Radical'
+      stroke_count:
+        type: integer
+      stroke_data:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_kanastroke.Data'
+      updated_at:
+        type: string
+    type: object
+  internal_kanji.KanjiDetailResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_kanji.KanjiDetail'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_kanji.KanjiListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_kanji.KanjiSummary'
+        type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_kanji.KanjiSet:
+    properties:
+      due_cards:
+        type: integer
+      enrolled:
+        type: boolean
+      enrolled_at:
+        type: string
+      kanji_count:
+        type: integer
+      kanji_preview:
+        items:
+          $ref: '#/definitions/internal_kanji.KanjiSetPreviewItem'
+        type: array
+      learning_cards:
+        type: integer
+      level:
+        type: string
+      mastered_cards:
+        type: integer
+      new_cards:
+        type: integer
+      review_cards:
+        type: integer
+      set_id:
+        type: string
+      set_number:
+        type: integer
+      title:
+        type: string
+      total_cards:
+        type: integer
+    type: object
+  internal_kanji.KanjiSetPreviewItem:
+    properties:
+      character:
+        type: string
+      id:
+        type: string
+      meanings_id:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_kanji.KanjiSetsResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_kanji.KanjiSet'
+        type: array
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_kanji.KanjiSummary:
+    properties:
+      character:
+        type: string
+      frequency:
+        type: integer
+      has_stroke_data:
+        type: boolean
+      id:
+        type: string
+      kunyomi:
+        items:
+          type: string
+        type: array
+      level:
+        type: string
+      meanings_id:
+        items:
+          type: string
+        type: array
+      onyomi:
+        items:
+          type: string
+        type: array
+      order_index:
+        type: integer
+      radical:
+        $ref: '#/definitions/internal_kanji.Radical'
+      stroke_count:
+        type: integer
+    type: object
+  internal_kanji.KotobaExample:
+    properties:
+      furigana:
+        items:
+          $ref: '#/definitions/internal_kanji.Furigana'
+        type: array
+      hiragana:
+        type: string
+      kanji:
+        type: string
+      level:
+        type: string
+      romaji:
+        type: string
+      topic_id:
+        type: string
+      topic_title:
+        type: string
+      translation:
+        type: string
+      vocabulary_id:
+        type: string
+    type: object
+  internal_kanji.ManualExample:
+    properties:
+      furigana:
+        items:
+          $ref: '#/definitions/internal_kanji.Furigana'
+        type: array
+      id:
+        type: string
+      meaning_id:
+        type: string
+      order_index:
+        type: integer
+      reading:
+        type: string
+      word:
+        type: string
+    type: object
+  internal_kanji.ManualExampleInput:
+    properties:
+      furigana:
+        items:
+          $ref: '#/definitions/internal_kanji.Furigana'
+        type: array
+      meaning_id:
+        type: string
+      order_index:
+        type: integer
+      reading:
+        type: string
+      word:
+        type: string
+    type: object
+  internal_kanji.Radical:
+    properties:
+      character:
+        type: string
+      created_at:
+        type: string
+      id:
+        type: integer
+      name_id:
+        type: string
+      stroke_count:
+        type: integer
+      updated_at:
+        type: string
+    type: object
+  internal_kanji.RadicalResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_kanji.Radical'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_kanji.RadicalsResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_kanji.Radical'
+        type: array
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_kanji.UpdateKanjiInput:
+    properties:
+      frequency:
+        type: integer
+      is_published:
+        type: boolean
+      kunyomi:
+        items:
+          type: string
+        type: array
+      level:
+        type: string
+      level_id:
+        type: string
+      manual_examples:
+        items:
+          $ref: '#/definitions/internal_kanji.ManualExampleInput'
+        type: array
+      meanings_id:
+        items:
+          type: string
+        type: array
+      onyomi:
+        items:
+          type: string
+        type: array
+      order_index:
+        type: integer
+      radical_id:
+        type: integer
+      version:
+        type: integer
+    type: object
+  internal_kanji.UpdateRadicalInput:
+    properties:
+      name_id:
+        type: string
     type: object
   internal_kotoba.ErrorResponse:
     properties:
@@ -1380,6 +2394,527 @@ definitions:
       view_box:
         type: number
     type: object
+  internal_reading.AdminReadingDetail:
+    properties:
+      annotation:
+        $ref: '#/definitions/internal_reading.Annotation'
+      body_raw:
+        type: string
+      char_count:
+        type: integer
+      created_at:
+        type: string
+      id:
+        type: string
+      is_published:
+        type: boolean
+      level:
+        type: string
+      level_id:
+        type: string
+      order_index:
+        type: integer
+      paragraph_count:
+        type: integer
+      question_count:
+        type: integer
+      questions:
+        items:
+          $ref: '#/definitions/internal_reading.ReadingQuestion'
+        type: array
+      title:
+        type: string
+      token_overrides:
+        items:
+          $ref: '#/definitions/internal_reading.TokenOverride'
+        type: array
+      translations:
+        items:
+          type: string
+        type: array
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  internal_reading.AdminReadingDetailResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_reading.AdminReadingDetail'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_reading.AdminReadingSummary:
+    properties:
+      char_count:
+        type: integer
+      created_at:
+        type: string
+      id:
+        type: string
+      is_published:
+        type: boolean
+      level:
+        type: string
+      level_id:
+        type: string
+      order_index:
+        type: integer
+      paragraph_count:
+        type: integer
+      question_count:
+        type: integer
+      title:
+        type: string
+      updated_at:
+        type: string
+      version:
+        type: integer
+    type: object
+  internal_reading.AdminReadingsResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_reading.AdminReadingSummary'
+        type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_reading.AnnotatedToken:
+    properties:
+      base:
+        type: string
+      gloss_id:
+        type: string
+      pos:
+        type: string
+      reading:
+        type: string
+      surface:
+        type: string
+      vocabulary_id:
+        type: string
+    type: object
+  internal_reading.Annotation:
+    properties:
+      paragraphs:
+        items:
+          $ref: '#/definitions/internal_reading.Paragraph'
+        type: array
+    type: object
+  internal_reading.ErrorResponse:
+    properties:
+      error:
+        type: string
+      field_errors:
+        $ref: '#/definitions/internal_reading.FieldErrors'
+      success:
+        example: false
+        type: boolean
+    type: object
+  internal_reading.FieldErrors:
+    additionalProperties:
+      type: string
+    type: object
+  internal_reading.Paragraph:
+    properties:
+      index:
+        type: integer
+      sentences:
+        items:
+          $ref: '#/definitions/internal_reading.Sentence'
+        type: array
+    type: object
+  internal_reading.PreviewData:
+    properties:
+      annotation:
+        $ref: '#/definitions/internal_reading.Annotation'
+      char_count:
+        type: integer
+      paragraph_count:
+        type: integer
+      token_overrides:
+        items:
+          $ref: '#/definitions/internal_reading.TokenOverride'
+        type: array
+    type: object
+  internal_reading.PreviewInput:
+    properties:
+      body_raw:
+        type: string
+      token_overrides:
+        items:
+          $ref: '#/definitions/internal_reading.TokenOverride'
+        type: array
+    type: object
+  internal_reading.PreviewResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_reading.PreviewData'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_reading.QuestionInput:
+    properties:
+      correct_index:
+        type: integer
+      explanation:
+        type: string
+      options:
+        items:
+          $ref: '#/definitions/internal_reading.QuestionOption'
+        type: array
+      order_index:
+        type: integer
+      prompt_text:
+        type: string
+    type: object
+  internal_reading.QuestionOption:
+    properties:
+      label:
+        type: string
+    type: object
+  internal_reading.ReadingDetail:
+    properties:
+      annotation:
+        $ref: '#/definitions/internal_reading.Annotation'
+      body_raw:
+        type: string
+      char_count:
+        type: integer
+      completed_ever:
+        type: boolean
+      completed_today:
+        type: boolean
+      created_at:
+        type: string
+      id:
+        type: string
+      level:
+        type: string
+      order_index:
+        type: integer
+      questions:
+        items:
+          $ref: '#/definitions/internal_reading.ReadingQuestion'
+        type: array
+      title:
+        type: string
+      translations:
+        items:
+          type: string
+        type: array
+      updated_at:
+        type: string
+    type: object
+  internal_reading.ReadingDetailResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_reading.ReadingDetail'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_reading.ReadingInput:
+    properties:
+      body_raw:
+        type: string
+      is_published:
+        type: boolean
+      level:
+        type: string
+      level_id:
+        type: string
+      order_index:
+        type: integer
+      questions:
+        items:
+          $ref: '#/definitions/internal_reading.QuestionInput'
+        type: array
+      title:
+        type: string
+      token_overrides:
+        items:
+          $ref: '#/definitions/internal_reading.TokenOverride'
+        type: array
+      translations:
+        items:
+          type: string
+        type: array
+      version:
+        type: integer
+    type: object
+  internal_reading.ReadingQuestion:
+    properties:
+      correct_index:
+        type: integer
+      explanation:
+        type: string
+      id:
+        type: string
+      options:
+        items:
+          $ref: '#/definitions/internal_reading.QuestionOption'
+        type: array
+      order_index:
+        type: integer
+      prompt_text:
+        type: string
+    type: object
+  internal_reading.ReadingSummary:
+    properties:
+      char_count:
+        type: integer
+      completed_ever:
+        type: boolean
+      completed_today:
+        type: boolean
+      id:
+        type: string
+      level:
+        type: string
+      order_index:
+        type: integer
+      paragraph_count:
+        type: integer
+      question_count:
+        type: integer
+      title:
+        type: string
+    type: object
+  internal_reading.ReadingsResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_reading.ReadingSummary'
+        type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_reading.Sentence:
+    properties:
+      text:
+        type: string
+      tokens:
+        items:
+          $ref: '#/definitions/internal_reading.AnnotatedToken'
+        type: array
+    type: object
+  internal_reading.StatusResponse:
+    properties:
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_reading.TokenOverride:
+    properties:
+      gloss_id:
+        type: string
+      paragraph:
+        type: integer
+      reading:
+        type: string
+      sentence:
+        type: integer
+      token:
+        type: integer
+    type: object
+  internal_speaking.AssessmentTokenData:
+    properties:
+      expires_at:
+        type: string
+      quota:
+        $ref: '#/definitions/internal_speaking.QuotaInfo'
+      region:
+        example: southeastasia
+        type: string
+      token:
+        type: string
+    type: object
+  internal_speaking.AssessmentTokenResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_speaking.AssessmentTokenData'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_speaking.ErrorResponse:
+    properties:
+      error:
+        type: string
+      field_errors:
+        $ref: '#/definitions/internal_speaking.FieldErrors'
+      success:
+        example: false
+        type: boolean
+    type: object
+  internal_speaking.FieldErrors:
+    additionalProperties:
+      type: string
+    type: object
+  internal_speaking.Furigana:
+    properties:
+      reading:
+        type: string
+      text:
+        type: string
+    type: object
+  internal_speaking.QuotaInfo:
+    properties:
+      daily_limit:
+        example: 50
+        type: integer
+      local_day:
+        example: "2026-12-05"
+        type: string
+      max_duration_seconds:
+        example: 15
+        type: integer
+      remaining:
+        example: 47
+        type: integer
+      used_today:
+        example: 3
+        type: integer
+    type: object
+  internal_speaking.QuotaResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_speaking.QuotaInfo'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_speaking.RecordResultData:
+    properties:
+      attempts_count:
+        type: integer
+      best_accuracy_score:
+        type: number
+      best_completeness_score:
+        type: number
+      best_fluency_score:
+        type: number
+      best_overall_score:
+        type: number
+      current_streak:
+        type: integer
+      daily_xp_goal:
+        type: integer
+      is_new_best:
+        type: boolean
+      item_key:
+        type: string
+      overall_score:
+        type: number
+      quota:
+        $ref: '#/definitions/internal_speaking.QuotaInfo'
+      source_type:
+        $ref: '#/definitions/internal_speaking.SourceType'
+      today_xp:
+        type: integer
+      xp_awarded:
+        type: integer
+    type: object
+  internal_speaking.RecordResultRequest:
+    properties:
+      accuracy_score:
+        example: 90
+        type: number
+      completeness_score:
+        example: 92
+        type: number
+      duration_ms:
+        example: 3400
+        type: integer
+      fluency_score:
+        example: 85
+        type: number
+      item_key:
+        example: word:a1b2c3d4-e5f6-7890-abcd-ef1234567890
+        type: string
+      level:
+        example: N5
+        type: string
+      overall_score:
+        example: 88.5
+        type: number
+      reference_text:
+        example: おはようございます
+        type: string
+      source_type:
+        allOf:
+        - $ref: '#/definitions/internal_speaking.SourceType'
+        example: kotoba
+    type: object
+  internal_speaking.RecordResultResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_speaking.RecordResultData'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_speaking.ShadowingItem:
+    properties:
+      attempts_count:
+        type: integer
+      audio_url:
+        type: string
+      best_overall_score:
+        type: number
+      context_title:
+        type: string
+      furigana:
+        items:
+          $ref: '#/definitions/internal_speaking.Furigana'
+        type: array
+      item_key:
+        type: string
+      japanese:
+        type: string
+      level:
+        type: string
+      reading:
+        type: string
+      source_type:
+        $ref: '#/definitions/internal_speaking.SourceType'
+      translation_id:
+        type: string
+    type: object
+  internal_speaking.ShadowingResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_speaking.ShadowingItem'
+        type: array
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_speaking.SourceType:
+    enum:
+    - kotoba
+    - grammar
+    - reading
+    - listening
+    type: string
+    x-enum-varnames:
+    - SourceTypeKotoba
+    - SourceTypeGrammar
+    - SourceTypeReading
+    - SourceTypeListening
   internal_speech.TokenData:
     properties:
       expires_at:
@@ -1410,6 +2945,48 @@ definitions:
         example: 120
         type: integer
     type: object
+  internal_srs.EnrollRequest:
+    properties:
+      source_id:
+        type: string
+      source_type:
+        allOf:
+        - $ref: '#/definitions/internal_srs.SourceType'
+        example: kotoba_topic
+    type: object
+  internal_srs.EnrollmentResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_srs.EnrollmentStatus'
+      success:
+        example: true
+        type: boolean
+    type: object
+  internal_srs.EnrollmentStatus:
+    properties:
+      due_cards:
+        type: integer
+      enrolled:
+        type: boolean
+      enrolled_at:
+        type: string
+      learning_cards:
+        type: integer
+      mastered_cards:
+        type: integer
+      new_cards:
+        type: integer
+      review_cards:
+        type: integer
+      source_id:
+        type: string
+      source_type:
+        allOf:
+        - $ref: '#/definitions/internal_srs.SourceType'
+        example: kotoba_topic
+      total_cards:
+        type: integer
+    type: object
   internal_srs.Example:
     properties:
       indonesian:
@@ -1424,6 +3001,31 @@ definitions:
       text:
         type: string
     type: object
+  internal_srs.GrammarSessionCard:
+    properties:
+      cloze_sentence:
+        type: string
+      example_furigana:
+        items:
+          $ref: '#/definitions/internal_srs.Furigana'
+        type: array
+      example_indonesian:
+        type: string
+      example_japanese:
+        type: string
+      formula:
+        items:
+          type: string
+        type: array
+      level:
+        type: string
+      meaning_short:
+        type: string
+      pattern:
+        type: string
+      topic_title:
+        type: string
+    type: object
   internal_srs.IntervalPreview:
     properties:
       label:
@@ -1432,6 +3034,69 @@ definitions:
       seconds:
         example: 600
         type: integer
+    type: object
+  internal_srs.ItemType:
+    enum:
+    - vocabulary
+    - kanji
+    - grammar
+    type: string
+    x-enum-varnames:
+    - ItemTypeVocabulary
+    - ItemTypeKanji
+    - ItemTypeGrammar
+  internal_srs.KanjiCardExample:
+    properties:
+      furigana:
+        items:
+          $ref: '#/definitions/internal_srs.Furigana'
+        type: array
+      meaning_id:
+        type: string
+      reading:
+        type: string
+      word:
+        type: string
+    type: object
+  internal_srs.KanjiRadicalInfo:
+    properties:
+      character:
+        type: string
+      id:
+        type: integer
+      name_id:
+        type: string
+      stroke_count:
+        type: integer
+    type: object
+  internal_srs.KanjiSessionCard:
+    properties:
+      character:
+        type: string
+      examples:
+        items:
+          $ref: '#/definitions/internal_srs.KanjiCardExample'
+        type: array
+      kunyomi:
+        items:
+          type: string
+        type: array
+      level:
+        type: string
+      meanings_id:
+        items:
+          type: string
+        type: array
+      onyomi:
+        items:
+          type: string
+        type: array
+      radical:
+        $ref: '#/definitions/internal_srs.KanjiRadicalInfo'
+      stroke_count:
+        type: integer
+      stroke_data:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_kanastroke.Data'
     type: object
   internal_srs.LevelMastery:
     properties:
@@ -1472,18 +3137,34 @@ definitions:
         items:
           $ref: '#/definitions/internal_srs.Furigana'
         type: array
+      grammar_card:
+        $ref: '#/definitions/internal_srs.GrammarSessionCard'
       hiragana:
         type: string
       is_new:
         type: boolean
+      item_id:
+        type: string
+      item_type:
+        allOf:
+        - $ref: '#/definitions/internal_srs.ItemType'
+        example: vocabulary
       kanji:
         type: string
+      kanji_card:
+        $ref: '#/definitions/internal_srs.KanjiSessionCard'
       level:
         type: string
       preview_intervals:
         $ref: '#/definitions/internal_srs.PreviewIntervals'
       romaji:
         type: string
+      source_id:
+        type: string
+      source_type:
+        allOf:
+        - $ref: '#/definitions/internal_srs.SourceType'
+        example: kotoba_topic
       state:
         type: integer
       topic_id:
@@ -1518,6 +3199,16 @@ definitions:
         example: true
         type: boolean
     type: object
+  internal_srs.SourceType:
+    enum:
+    - kotoba_topic
+    - kanji_set
+    - grammar_topic
+    type: string
+    x-enum-varnames:
+    - SourceTypeKotobaTopic
+    - SourceTypeKanjiSet
+    - SourceTypeGrammarTopic
   internal_srs.StatsData:
     properties:
       accuracy_30d:
@@ -1543,6 +3234,12 @@ definitions:
         type: integer
       difficulty:
         type: number
+      item_id:
+        type: string
+      item_type:
+        allOf:
+        - $ref: '#/definitions/internal_srs.ItemType'
+        example: vocabulary
       next_due_at:
         type: string
       rating:
@@ -1570,6 +3267,12 @@ definitions:
       idempotency_key:
         example: a1b2c3d4-e5f6-7890-abcd-ef1234567890
         type: string
+      item_id:
+        type: string
+      item_type:
+        allOf:
+        - $ref: '#/definitions/internal_srs.ItemType'
+        example: vocabulary
       rating:
         example: 3
         type: integer
@@ -2274,6 +3977,34 @@ paths:
       summary: Heatmap aktivitas harian pengguna
       tags:
       - Activity
+  /activity/learning-progress:
+    get:
+      description: Mengembalikan ringkasan progres pengguna di modul Kotoba, Kanji,
+        Bunpou, Dokkai, Choukai, dan Pelafalan/Shadowing untuk dashboard.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_activity.LearningProgressResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Ringkasan progres belajar lintas modul
+      tags:
+      - Activity
   /activity/today:
     get:
       description: Mengambil ringkasan XP hari ini, target XP harian, streak saat
@@ -2651,6 +4382,712 @@ paths:
       summary: Pulihkan konten yang diarsipkan
       tags:
       - Admin Content
+  /admin/grammar/points:
+    get:
+      parameters:
+      - description: Level JLPT
+        enum:
+        - N5
+        - N4
+        - N3
+        - N2
+        - N1
+        in: query
+        name: level
+        type: string
+      - description: Filter UUID topik
+        format: uuid
+        in: query
+        name: topic_id
+        type: string
+      - default: all
+        description: Status publikasi
+        enum:
+        - all
+        - draft
+        - published
+        in: query
+        name: status
+        type: string
+      - description: Kata kunci pencarian
+        in: query
+        name: search
+        type: string
+      - description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - description: Jumlah item per halaman
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.AdminPointsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar pola Bunpou (admin)
+      tags:
+      - Grammar Admin
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Data pola Bunpou
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_grammar.PointInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_grammar.AdminPointDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Buat pola Bunpou baru beserta contoh kalimat (admin)
+      tags:
+      - Grammar Admin
+  /admin/grammar/points/{id}:
+    delete:
+      parameters:
+      - description: UUID pola
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Hapus pola Bunpou beserta kartu SRS terkait (admin)
+      tags:
+      - Grammar Admin
+    get:
+      parameters:
+      - description: UUID pola
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.AdminPointDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail pola Bunpou untuk editor (admin)
+      tags:
+      - Grammar Admin
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: UUID pola
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Data pola beserta version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_grammar.PointInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.AdminPointDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Perbarui pola Bunpou dan contoh secara atomik dengan optimistic locking
+        (admin)
+      tags:
+      - Grammar Admin
+  /admin/grammar/topics:
+    get:
+      parameters:
+      - description: Level JLPT
+        enum:
+        - N5
+        - N4
+        - N3
+        - N2
+        - N1
+        in: query
+        name: level
+        type: string
+      - default: all
+        description: Status publikasi
+        enum:
+        - all
+        - draft
+        - published
+        in: query
+        name: status
+        type: string
+      - description: Kata kunci pencarian
+        in: query
+        name: search
+        type: string
+      - description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - description: Jumlah item per halaman
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.AdminTopicsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar topik Bunpou (admin)
+      tags:
+      - Grammar Admin
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Data topik Bunpou
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_grammar.TopicInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_grammar.AdminTopicResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Buat topik Bunpou baru (admin)
+      tags:
+      - Grammar Admin
+  /admin/grammar/topics/{id}:
+    delete:
+      parameters:
+      - description: UUID topik
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Hapus topik Bunpou beserta seluruh pola dan kartu SRS terkait (admin)
+      tags:
+      - Grammar Admin
+    get:
+      parameters:
+      - description: UUID topik
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.AdminTopicResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail topik Bunpou (admin)
+      tags:
+      - Grammar Admin
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: UUID topik
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Data topik beserta version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_grammar.TopicInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.AdminTopicResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Perbarui topik Bunpou dengan optimistic locking (admin)
+      tags:
+      - Grammar Admin
+  /admin/kanji:
+    get:
+      description: Mengambil daftar seluruh kanji (draft dan published) beserta arti
+        Inggris referensi, status publikasi, dan pagination.
+      parameters:
+      - description: Level JLPT
+        enum:
+        - N5
+        - N4
+        - N3
+        - N2
+        - N1
+        in: query
+        name: level
+        type: string
+      - default: all
+        description: Status publikasi
+        enum:
+        - all
+        - draft
+        - published
+        in: query
+        name: status
+        type: string
+      - description: Kata kunci pencarian
+        in: query
+        name: search
+        type: string
+      - description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - description: Jumlah item per halaman (1-100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_kanji.AdminKanjiListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar kanji untuk admin
+      tags:
+      - Kanji Admin
+  /admin/kanji/{id}:
+    get:
+      parameters:
+      - description: UUID kanji
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_kanji.AdminKanjiDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail kanji untuk editor admin
+      tags:
+      - Kanji Admin
+    put:
+      consumes:
+      - application/json
+      description: Memperbarui kanji dengan optimistic locking (version) dan mengganti
+        manual_examples secara atomik. Mempublikasikan kanji mewajibkan meanings_id
+        dan level.
+      parameters:
+      - description: UUID kanji
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Payload editor kanji
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_kanji.UpdateKanjiInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_kanji.AdminKanjiDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Perbarui data kanji dan contoh manual (admin)
+      tags:
+      - Kanji Admin
+  /admin/kanji/radicals:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_kanji.RadicalsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar 214 radikal Kangxi (admin)
+      tags:
+      - Kanji Admin
+  /admin/kanji/radicals/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Nomor radikal Kangxi (1-214)
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Nama Indonesia radikal
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_kanji.UpdateRadicalInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_kanji.RadicalResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Perbarui nama Indonesia radikal Kangxi (admin)
+      tags:
+      - Kanji Admin
   /admin/kotoba/media:
     post:
       consumes:
@@ -4260,6 +6697,279 @@ paths:
       summary: Pulihkan konten yang diarsipkan
       tags:
       - Admin Content
+  /admin/readings:
+    get:
+      parameters:
+      - description: Level JLPT
+        enum:
+        - N5
+        - N4
+        - N3
+        - N2
+        - N1
+        in: query
+        name: level
+        type: string
+      - default: all
+        description: Status publikasi
+        enum:
+        - all
+        - draft
+        - published
+        in: query
+        name: status
+        type: string
+      - description: Cari judul atau isi
+        in: query
+        name: search
+        type: string
+      - description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - description: Jumlah item per halaman
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_reading.AdminReadingsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar bacaan Dokkai (admin)
+      tags:
+      - Reading Admin
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Data bacaan Dokkai
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_reading.ReadingInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_reading.AdminReadingDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Buat bacaan Dokkai baru dengan tokenisasi otomatis (admin)
+      tags:
+      - Reading Admin
+  /admin/readings/{id}:
+    delete:
+      parameters:
+      - description: UUID bacaan
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_reading.StatusResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Hapus bacaan Dokkai beserta soal pemahamannya (admin)
+      tags:
+      - Reading Admin
+    get:
+      parameters:
+      - description: UUID bacaan
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_reading.AdminReadingDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail bacaan Dokkai untuk editor (admin)
+      tags:
+      - Reading Admin
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: UUID bacaan
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Data bacaan beserta version
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_reading.ReadingInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_reading.AdminReadingDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Perbarui bacaan Dokkai, anotasi, dan soal dengan optimistic locking
+        (admin)
+      tags:
+      - Reading Admin
+  /admin/readings/preview:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Teks mentah dan override token opsional
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_reading.PreviewInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_reading.PreviewResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Pratinjau tokenisasi dan anotasi Dokkai tanpa menyimpan (admin)
+      tags:
+      - Reading Admin
   /admin/templates:
     get:
       description: Memerlukan role Admin. Mengambil metadata template kana untuk stroke_template_id;
@@ -4844,6 +7554,317 @@ paths:
       summary: Perbarui progres modul
       tags:
       - Courses
+  /grammar/points:
+    get:
+      parameters:
+      - description: Level JLPT
+        enum:
+        - N5
+        - N4
+        - N3
+        - N2
+        - N1
+        in: query
+        name: level
+        type: string
+      - description: Filter UUID topik
+        format: uuid
+        in: query
+        name: topic_id
+        type: string
+      - description: Cari pola atau arti
+        in: query
+        name: search
+        type: string
+      - description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - description: Jumlah item per halaman
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.PointsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar pola tata bahasa published
+      tags:
+      - Grammar
+  /grammar/points/{id}:
+    get:
+      parameters:
+      - description: UUID pola
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.PointDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail pola tata bahasa siswa
+      tags:
+      - Grammar
+  /grammar/topics:
+    get:
+      parameters:
+      - description: Level JLPT
+        enum:
+        - N5
+        - N4
+        - N3
+        - N2
+        - N1
+        in: query
+        name: level
+        type: string
+      - description: Cari judul atau deskripsi
+        in: query
+        name: search
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.TopicsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar topik Bunpou siswa
+      tags:
+      - Grammar
+  /grammar/topics/{id}:
+    get:
+      parameters:
+      - description: UUID topik
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_grammar.TopicDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_grammar.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail topik Bunpou beserta daftar pola tata bahasa
+      tags:
+      - Grammar
+  /kanji:
+    get:
+      description: Mengambil daftar kanji berstatus published dengan filter level
+        N5-N1, pencarian (karakter, arti Indonesia, onyomi, kunyomi), dan pagination
+        opsional.
+      parameters:
+      - description: Level JLPT
+        enum:
+        - N5
+        - N4
+        - N3
+        - N2
+        - N1
+        in: query
+        name: level
+        type: string
+      - description: Kata kunci pencarian
+        in: query
+        name: search
+        type: string
+      - description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - description: Jumlah item per halaman (1-100)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_kanji.KanjiListResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar kanji yang dipublikasikan
+      tags:
+      - Kanji
+  /kanji/{id}:
+    get:
+      description: Mengambil detail kanji published lengkap dengan radikal, stroke_data,
+        contoh kata Kotoba otomatis, dan contoh manual.
+      parameters:
+      - description: UUID kanji
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_kanji.KanjiDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail kanji untuk siswa
+      tags:
+      - Kanji
+  /kanji/sets:
+    get:
+      description: Mengelompokkan kanji published per level menjadi set berisi 20
+        kanji lengkap dengan pratinjau karakter dan status pendaftaran SRS pengguna.
+      parameters:
+      - description: Level JLPT
+        enum:
+        - N5
+        - N4
+        - N3
+        - N2
+        - N1
+        in: query
+        name: level
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_kanji.KanjiSetsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_kanji.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar set SRS kanji otomatis (20 kanji per set)
+      tags:
+      - Kanji
   /kotoba/topics:
     get:
       description: Hanya topik aktif dan terlihat; tanpa pagination. Respons siswa
@@ -5194,6 +8215,48 @@ paths:
       summary: Berhenti berlangganan pengingat email (POST / RFC 8058 One-Click)
       tags:
       - Notifications
+  /practice/complete:
+    post:
+      consumes:
+      - application/json
+      description: Mencatat penyelesaian latihan (kanji_practice, grammar_practice,
+        reading_complete, speaking_practice) dengan pemberian tetap 2 XP sekali per
+        item per hari lokal pengguna (rollover 04:00) dan memperbarui streak.
+      parameters:
+      - description: Data penyelesaian latihan
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_activity.PracticeCompleteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_activity.PracticeCompleteResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Catat penyelesaian latihan mandiri
+      tags:
+      - Activity
   /pricing:
     get:
       description: Mengambil daftar level/paket belajar untuk halaman harga/landing
@@ -5455,6 +8518,263 @@ paths:
       summary: Kirim jawaban attempt
       tags:
       - Questions
+  /readings:
+    get:
+      parameters:
+      - description: Level JLPT
+        enum:
+        - N5
+        - N4
+        - N3
+        - N2
+        - N1
+        in: query
+        name: level
+        type: string
+      - description: Cari judul atau isi
+        in: query
+        name: search
+        type: string
+      - description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - description: Jumlah item per halaman
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_reading.ReadingsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar bacaan Dokkai published
+      tags:
+      - Reading
+  /readings/{id}:
+    get:
+      parameters:
+      - description: UUID bacaan
+        format: uuid
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_reading.ReadingDetailResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_reading.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Detail bacaan Dokkai lengkap dengan anotasi, terjemahan, dan soal pemahaman
+      tags:
+      - Reading
+  /speaking/assessment-token:
+    post:
+      description: Mengecek kuota harian pengguna sebelum menukar kunci Azure Speech
+        menjadi token sementara (masa berlaku 9 menit). Mengembalikan 429 jika kuota
+        harian habis.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_speaking.AssessmentTokenResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Token sementara Azure untuk penilaian pelafalan
+      tags:
+      - Speaking
+  /speaking/quota:
+    get:
+      description: Mengembalikan batas kuota harian, pemakaian hari ini (berdasarkan
+        timezone pengguna dengan rollover 04:00), sisa kuota, dan durasi maksimal
+        rekaman.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_speaking.QuotaResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Kuota latihan pelafalan harian pengguna
+      tags:
+      - Speaking
+  /speaking/results:
+    post:
+      consumes:
+      - application/json
+      description: Menyimpan skor terbaik per item tanpa mengunggah atau menyimpan
+        audio, menambah hitungan kuota harian, dan memberi 2 XP speaking_practice
+        sekali per item per hari lokal.
+      parameters:
+      - description: Hasil penilaian pelafalan
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_speaking.RecordResultRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_speaking.RecordResultResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Catat hasil penilaian pelafalan
+      tags:
+      - Speaking
+  /speaking/shadowing:
+    get:
+      description: Mengagregasi kalimat terpublikasi dari Kotoba, Bunpou, Dokkai,
+        dan Choukai berdasarkan level JLPT dan sumber, lengkap dengan skor pelafalan
+        terbaik pengguna.
+      parameters:
+      - description: Filter level JLPT (N5-N1)
+        in: query
+        name: level
+        type: string
+      - default: all
+        description: Filter sumber (all|kotoba|grammar|reading|listening)
+        in: query
+        name: source
+        type: string
+      - description: Nomor halaman
+        in: query
+        name: page
+        type: integer
+      - description: Jumlah item per halaman
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_speaking.ShadowingResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_speaking.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar kalimat latihan Shadowing lintas modul
+      tags:
+      - Speaking
   /speech/token:
     post:
       description: Mengembalikan token sementara Azure Speech untuk fitur pembacaan
@@ -5493,6 +8813,55 @@ paths:
       summary: Token sementara Azure untuk pembacaan teks (TTS)
       tags:
       - Speech
+  /srs/enrollments:
+    post:
+      consumes:
+      - application/json
+      description: Mendaftarkan sumber konten SRS (kotoba_topic, kanji_set, grammar_topic)
+        ke antrean SRS pengguna secara idempoten dengan pemeriksaan akses level.
+      parameters:
+      - description: Data sumber pendaftaran SRS
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_srs.EnrollRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_srs.EnrollmentResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "501":
+          description: Not Implemented
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Daftarkan sumber konten ke SRS secara polimorfik
+      tags:
+      - SRS
   /srs/reviews:
     post:
       consumes:

@@ -16,19 +16,30 @@ type Service interface {
 	Recorder
 	GetToday(ctx context.Context, userID uuid.UUID) (TodaySummary, error)
 	GetHeatmap(ctx context.Context, userID uuid.UUID, days int) (HeatmapData, error)
+	CompletePractice(ctx context.Context, userID uuid.UUID, req PracticeCompleteRequest) (PracticeCompleteData, error)
+	GetLearningProgress(ctx context.Context, userID uuid.UUID) (LearningProgress, error)
 }
 
 type service struct {
-	tx    db.WithTx
-	repo  Repository
-	clock func() time.Time
+	tx                 db.WithTx
+	repo               Repository
+	clock              func() time.Time
+	speakingDailyLimit int
 }
 
 func NewService(tx db.WithTx, repo Repository) Service {
+	return NewServiceWithSpeakingQuota(tx, repo, DefaultSpeakingDailyQuota)
+}
+
+func NewServiceWithSpeakingQuota(tx db.WithTx, repo Repository, speakingDailyLimit int) Service {
+	if speakingDailyLimit <= 0 {
+		speakingDailyLimit = DefaultSpeakingDailyQuota
+	}
 	return &service{
-		tx:    tx,
-		repo:  repo,
-		clock: time.Now,
+		tx:                 tx,
+		repo:               repo,
+		clock:              time.Now,
+		speakingDailyLimit: speakingDailyLimit,
 	}
 }
 
@@ -166,6 +177,34 @@ func (s *service) Record(ctx context.Context, input RecordInput) (RecordResult, 
 	return result, nil
 }
 
+func (s *service) CompletePractice(ctx context.Context, userID uuid.UUID, req PracticeCompleteRequest) (PracticeCompleteData, error) {
+	if err := req.Validate(); err != nil {
+		return PracticeCompleteData{}, fmt.Errorf("%w: %v", ErrInvalidPracticeInput, err)
+	}
+
+	itemID := req.ItemID
+	res, err := s.Record(ctx, RecordInput{
+		UserID:          userID,
+		Kind:            req.Kind,
+		RefID:           &itemID,
+		XP:              XPPracticeComplete,
+		DedupByLocalDay: true,
+	})
+	if err != nil {
+		return PracticeCompleteData{}, err
+	}
+
+	return PracticeCompleteData{
+		Recorded:      res.Recorded,
+		Kind:          req.Kind,
+		ItemID:        req.ItemID,
+		XPAwarded:     res.XPAwarded,
+		TodayXP:       res.TodayXP,
+		DailyXPGoal:   res.DailyXPGoal,
+		CurrentStreak: res.CurrentStreak,
+	}, nil
+}
+
 func (s *service) GetToday(ctx context.Context, userID uuid.UUID) (TodaySummary, error) {
 	now := s.now()
 	var summary TodaySummary
@@ -279,6 +318,19 @@ func (s *service) GetHeatmap(ctx context.Context, userID uuid.UUID, days int) (H
 		return HeatmapData{}, err
 	}
 	return data, nil
+}
+
+func (s *service) GetLearningProgress(ctx context.Context, userID uuid.UUID) (LearningProgress, error) {
+	settings, err := s.repo.GetUserSettings(ctx, userID)
+	if err != nil {
+		return LearningProgress{}, err
+	}
+	localDay, _, _ := LocalDay(s.now(), settings.Timezone)
+	limit := s.speakingDailyLimit
+	if limit <= 0 {
+		limit = DefaultSpeakingDailyQuota
+	}
+	return s.repo.GetLearningProgress(ctx, userID, localDay, limit)
 }
 
 // evaluateStreakState evaluates lazy freeze consumption, streak expiration,

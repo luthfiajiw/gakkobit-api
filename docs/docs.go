@@ -75,6 +75,49 @@ const docTemplate = `{
                 }
             }
         },
+        "/activity/learning-progress": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengembalikan ringkasan progres pengguna di modul Kotoba, Kanji, Bunpou, Dokkai, Choukai, dan Pelafalan/Shadowing untuk dashboard.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Activity"
+                ],
+                "summary": "Ringkasan progres belajar lintas modul",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_activity.LearningProgressResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
         "/activity/today": {
             "get": {
                 "security": [
@@ -632,6 +675,1087 @@ const docTemplate = `{
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/grammar/points": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar Admin"
+                ],
+                "summary": "Daftar pola Bunpou (admin)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "N5",
+                            "N4",
+                            "N3",
+                            "N2",
+                            "N1"
+                        ],
+                        "type": "string",
+                        "description": "Level JLPT",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Filter UUID topik",
+                        "name": "topic_id",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "all",
+                            "draft",
+                            "published"
+                        ],
+                        "type": "string",
+                        "default": "all",
+                        "description": "Status publikasi",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Kata kunci pencarian",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Nomor halaman",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah item per halaman",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.AdminPointsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar Admin"
+                ],
+                "summary": "Buat pola Bunpou baru beserta contoh kalimat (admin)",
+                "parameters": [
+                    {
+                        "description": "Data pola Bunpou",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.PointInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.AdminPointDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/grammar/points/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar Admin"
+                ],
+                "summary": "Detail pola Bunpou untuk editor (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID pola",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.AdminPointDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar Admin"
+                ],
+                "summary": "Perbarui pola Bunpou dan contoh secara atomik dengan optimistic locking (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID pola",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Data pola beserta version",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.PointInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.AdminPointDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar Admin"
+                ],
+                "summary": "Hapus pola Bunpou beserta kartu SRS terkait (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID pola",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.StatusResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/grammar/topics": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar Admin"
+                ],
+                "summary": "Daftar topik Bunpou (admin)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "N5",
+                            "N4",
+                            "N3",
+                            "N2",
+                            "N1"
+                        ],
+                        "type": "string",
+                        "description": "Level JLPT",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "all",
+                            "draft",
+                            "published"
+                        ],
+                        "type": "string",
+                        "default": "all",
+                        "description": "Status publikasi",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Kata kunci pencarian",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Nomor halaman",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah item per halaman",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.AdminTopicsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar Admin"
+                ],
+                "summary": "Buat topik Bunpou baru (admin)",
+                "parameters": [
+                    {
+                        "description": "Data topik Bunpou",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.TopicInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.AdminTopicResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/grammar/topics/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar Admin"
+                ],
+                "summary": "Detail topik Bunpou (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID topik",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.AdminTopicResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar Admin"
+                ],
+                "summary": "Perbarui topik Bunpou dengan optimistic locking (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID topik",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Data topik beserta version",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.TopicInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.AdminTopicResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar Admin"
+                ],
+                "summary": "Hapus topik Bunpou beserta seluruh pola dan kartu SRS terkait (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID topik",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.StatusResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/kanji": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengambil daftar seluruh kanji (draft dan published) beserta arti Inggris referensi, status publikasi, dan pagination.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kanji Admin"
+                ],
+                "summary": "Daftar kanji untuk admin",
+                "parameters": [
+                    {
+                        "enum": [
+                            "N5",
+                            "N4",
+                            "N3",
+                            "N2",
+                            "N1"
+                        ],
+                        "type": "string",
+                        "description": "Level JLPT",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "all",
+                            "draft",
+                            "published"
+                        ],
+                        "type": "string",
+                        "default": "all",
+                        "description": "Status publikasi",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Kata kunci pencarian",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Nomor halaman",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah item per halaman (1-100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.AdminKanjiListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/kanji/radicals": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kanji Admin"
+                ],
+                "summary": "Daftar 214 radikal Kangxi (admin)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.RadicalsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/kanji/radicals/{id}": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kanji Admin"
+                ],
+                "summary": "Perbarui nama Indonesia radikal Kangxi (admin)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Nomor radikal Kangxi (1-214)",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Nama Indonesia radikal",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.UpdateRadicalInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.RadicalResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/kanji/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kanji Admin"
+                ],
+                "summary": "Detail kanji untuk editor admin",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID kanji",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.AdminKanjiDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Memperbarui kanji dengan optimistic locking (version) dan mengganti manual_examples secara atomik. Mempublikasikan kanji mewajibkan meanings_id dan level.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kanji Admin"
+                ],
+                "summary": "Perbarui data kanji dan contoh manual (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID kanji",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Payload editor kanji",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.UpdateKanjiInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.AdminKanjiDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
                         }
                     }
                 }
@@ -3045,6 +4169,427 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/readings": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Reading Admin"
+                ],
+                "summary": "Daftar bacaan Dokkai (admin)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "N5",
+                            "N4",
+                            "N3",
+                            "N2",
+                            "N1"
+                        ],
+                        "type": "string",
+                        "description": "Level JLPT",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "all",
+                            "draft",
+                            "published"
+                        ],
+                        "type": "string",
+                        "default": "all",
+                        "description": "Status publikasi",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cari judul atau isi",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Nomor halaman",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah item per halaman",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.AdminReadingsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Reading Admin"
+                ],
+                "summary": "Buat bacaan Dokkai baru dengan tokenisasi otomatis (admin)",
+                "parameters": [
+                    {
+                        "description": "Data bacaan Dokkai",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ReadingInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.AdminReadingDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/readings/preview": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Reading Admin"
+                ],
+                "summary": "Pratinjau tokenisasi dan anotasi Dokkai tanpa menyimpan (admin)",
+                "parameters": [
+                    {
+                        "description": "Teks mentah dan override token opsional",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.PreviewInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.PreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/readings/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Reading Admin"
+                ],
+                "summary": "Detail bacaan Dokkai untuk editor (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID bacaan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.AdminReadingDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Reading Admin"
+                ],
+                "summary": "Perbarui bacaan Dokkai, anotasi, dan soal dengan optimistic locking (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID bacaan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Data bacaan beserta version",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ReadingInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.AdminReadingDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Reading Admin"
+                ],
+                "summary": "Hapus bacaan Dokkai beserta soal pemahamannya (admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID bacaan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.StatusResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/templates": {
             "get": {
                 "security": [
@@ -3934,6 +5479,478 @@ const docTemplate = `{
                 }
             }
         },
+        "/grammar/points": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar"
+                ],
+                "summary": "Daftar pola tata bahasa published",
+                "parameters": [
+                    {
+                        "enum": [
+                            "N5",
+                            "N4",
+                            "N3",
+                            "N2",
+                            "N1"
+                        ],
+                        "type": "string",
+                        "description": "Level JLPT",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Filter UUID topik",
+                        "name": "topic_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cari pola atau arti",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Nomor halaman",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah item per halaman",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.PointsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/grammar/points/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar"
+                ],
+                "summary": "Detail pola tata bahasa siswa",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID pola",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.PointDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/grammar/topics": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar"
+                ],
+                "summary": "Daftar topik Bunpou siswa",
+                "parameters": [
+                    {
+                        "enum": [
+                            "N5",
+                            "N4",
+                            "N3",
+                            "N2",
+                            "N1"
+                        ],
+                        "type": "string",
+                        "description": "Level JLPT",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cari judul atau deskripsi",
+                        "name": "search",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.TopicsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/grammar/topics/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Grammar"
+                ],
+                "summary": "Detail topik Bunpou beserta daftar pola tata bahasa",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID topik",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.TopicDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/kanji": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengambil daftar kanji berstatus published dengan filter level N5-N1, pencarian (karakter, arti Indonesia, onyomi, kunyomi), dan pagination opsional.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kanji"
+                ],
+                "summary": "Daftar kanji yang dipublikasikan",
+                "parameters": [
+                    {
+                        "enum": [
+                            "N5",
+                            "N4",
+                            "N3",
+                            "N2",
+                            "N1"
+                        ],
+                        "type": "string",
+                        "description": "Level JLPT",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Kata kunci pencarian",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Nomor halaman",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah item per halaman (1-100)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.KanjiListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/kanji/sets": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengelompokkan kanji published per level menjadi set berisi 20 kanji lengkap dengan pratinjau karakter dan status pendaftaran SRS pengguna.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kanji"
+                ],
+                "summary": "Daftar set SRS kanji otomatis (20 kanji per set)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "N5",
+                            "N4",
+                            "N3",
+                            "N2",
+                            "N1"
+                        ],
+                        "type": "string",
+                        "description": "Level JLPT",
+                        "name": "level",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.KanjiSetsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/kanji/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengambil detail kanji published lengkap dengan radikal, stroke_data, contoh kata Kotoba otomatis, dan contoh manual.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Kanji"
+                ],
+                "summary": "Detail kanji untuk siswa",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID kanji",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.KanjiDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/kotoba/topics": {
             "get": {
                 "security": [
@@ -4460,6 +6477,69 @@ const docTemplate = `{
                 }
             }
         },
+        "/practice/complete": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mencatat penyelesaian latihan (kanji_practice, grammar_practice, reading_complete, speaking_practice) dengan pemberian tetap 2 XP sekali per item per hari lokal pengguna (rollover 04:00) dan memperbarui streak.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Activity"
+                ],
+                "summary": "Catat penyelesaian latihan mandiri",
+                "parameters": [
+                    {
+                        "description": "Data penyelesaian latihan",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_activity.PracticeCompleteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_activity.PracticeCompleteResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
         "/pricing": {
             "get": {
                 "description": "Mengambil daftar level/paket belajar untuk halaman harga/landing page publik tanpa autentikasi.",
@@ -4861,6 +6941,394 @@ const docTemplate = `{
                 }
             }
         },
+        "/readings": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Daftar bacaan Dokkai published",
+                "parameters": [
+                    {
+                        "enum": [
+                            "N5",
+                            "N4",
+                            "N3",
+                            "N2",
+                            "N1"
+                        ],
+                        "type": "string",
+                        "description": "Level JLPT",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cari judul atau isi",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Nomor halaman",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah item per halaman",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ReadingsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/readings/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Detail bacaan Dokkai lengkap dengan anotasi, terjemahan, dan soal pemahaman",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID bacaan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ReadingDetailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/speaking/assessment-token": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengecek kuota harian pengguna sebelum menukar kunci Azure Speech menjadi token sementara (masa berlaku 9 menit). Mengembalikan 429 jika kuota harian habis.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Speaking"
+                ],
+                "summary": "Token sementara Azure untuk penilaian pelafalan",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.AssessmentTokenResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/speaking/quota": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengembalikan batas kuota harian, pemakaian hari ini (berdasarkan timezone pengguna dengan rollover 04:00), sisa kuota, dan durasi maksimal rekaman.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Speaking"
+                ],
+                "summary": "Kuota latihan pelafalan harian pengguna",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.QuotaResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/speaking/results": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Menyimpan skor terbaik per item tanpa mengunggah atau menyimpan audio, menambah hitungan kuota harian, dan memberi 2 XP speaking_practice sekali per item per hari lokal.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Speaking"
+                ],
+                "summary": "Catat hasil penilaian pelafalan",
+                "parameters": [
+                    {
+                        "description": "Hasil penilaian pelafalan",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.RecordResultRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.RecordResultResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/speaking/shadowing": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mengagregasi kalimat terpublikasi dari Kotoba, Bunpou, Dokkai, dan Choukai berdasarkan level JLPT dan sumber, lengkap dengan skor pelafalan terbaik pengguna.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Speaking"
+                ],
+                "summary": "Daftar kalimat latihan Shadowing lintas modul",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter level JLPT (N5-N1)",
+                        "name": "level",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "default": "all",
+                        "description": "Filter sumber (all|kotoba|grammar|reading|listening)",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Nomor halaman",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah item per halaman",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ShadowingResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_speaking.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/speech/token": {
             "post": {
                 "security": [
@@ -4909,6 +7377,81 @@ const docTemplate = `{
                     },
                     "504": {
                         "description": "Gateway Timeout",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/srs/enrollments": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Mendaftarkan sumber konten SRS (kotoba_topic, kanji_set, grammar_topic) ke antrean SRS pengguna secara idempoten dengan pemeriksaan akses level.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "SRS"
+                ],
+                "summary": "Daftarkan sumber konten ke SRS secara polimorfik",
+                "parameters": [
+                    {
+                        "description": "Data sumber pendaftaran SRS",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_srs.EnrollRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_srs.EnrollmentResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "501": {
+                        "description": "Not Implemented",
                         "schema": {
                             "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
                         }
@@ -5762,6 +8305,23 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "internal_activity.GrammarProgress": {
+            "type": "object",
+            "properties": {
+                "enrolled_cards": {
+                    "type": "integer",
+                    "example": 15
+                },
+                "mastered_cards": {
+                    "type": "integer",
+                    "example": 4
+                },
+                "total_published": {
+                    "type": "integer",
+                    "example": 30
+                }
+            }
+        },
         "internal_activity.HeatmapData": {
             "type": "object",
             "properties": {
@@ -5819,6 +8379,176 @@ const docTemplate = `{
                 "success": {
                     "type": "boolean",
                     "example": true
+                }
+            }
+        },
+        "internal_activity.KanjiProgress": {
+            "type": "object",
+            "properties": {
+                "enrolled_cards": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "mastered_cards": {
+                    "type": "integer",
+                    "example": 5
+                },
+                "total_published": {
+                    "type": "integer",
+                    "example": 80
+                }
+            }
+        },
+        "internal_activity.KotobaProgress": {
+            "type": "object",
+            "properties": {
+                "enrolled_cards": {
+                    "type": "integer",
+                    "example": 40
+                },
+                "mastered_cards": {
+                    "type": "integer",
+                    "example": 12
+                }
+            }
+        },
+        "internal_activity.LearningProgress": {
+            "type": "object",
+            "properties": {
+                "grammar": {
+                    "$ref": "#/definitions/internal_activity.GrammarProgress"
+                },
+                "kanji": {
+                    "$ref": "#/definitions/internal_activity.KanjiProgress"
+                },
+                "kotoba": {
+                    "$ref": "#/definitions/internal_activity.KotobaProgress"
+                },
+                "listening": {
+                    "$ref": "#/definitions/internal_activity.ListeningProgress"
+                },
+                "reading": {
+                    "$ref": "#/definitions/internal_activity.ReadingProgress"
+                },
+                "speaking": {
+                    "$ref": "#/definitions/internal_activity.SpeakingProgress"
+                }
+            }
+        },
+        "internal_activity.LearningProgressResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_activity.LearningProgress"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_activity.ListeningProgress": {
+            "type": "object",
+            "properties": {
+                "completed_sets": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "total_published_sets": {
+                    "type": "integer",
+                    "example": 8
+                }
+            }
+        },
+        "internal_activity.PracticeCompleteData": {
+            "type": "object",
+            "properties": {
+                "current_streak": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "daily_xp_goal": {
+                    "type": "integer",
+                    "example": 20
+                },
+                "item_id": {
+                    "type": "string",
+                    "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "kanji_practice"
+                },
+                "recorded": {
+                    "type": "boolean",
+                    "example": true
+                },
+                "today_xp": {
+                    "type": "integer",
+                    "example": 2
+                },
+                "xp_awarded": {
+                    "type": "integer",
+                    "example": 2
+                }
+            }
+        },
+        "internal_activity.PracticeCompleteRequest": {
+            "type": "object",
+            "properties": {
+                "item_id": {
+                    "type": "string",
+                    "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "kanji_practice"
+                }
+            }
+        },
+        "internal_activity.PracticeCompleteResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_activity.PracticeCompleteData"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_activity.ReadingProgress": {
+            "type": "object",
+            "properties": {
+                "completed_count": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "total_published": {
+                    "type": "integer",
+                    "example": 10
+                }
+            }
+        },
+        "internal_activity.SpeakingProgress": {
+            "type": "object",
+            "properties": {
+                "average_best_score": {
+                    "type": "number",
+                    "example": 84.2
+                },
+                "daily_quota_limit": {
+                    "type": "integer",
+                    "example": 50
+                },
+                "daily_quota_used": {
+                    "type": "integer",
+                    "example": 3
+                },
+                "practiced_items": {
+                    "type": "integer",
+                    "example": 14
                 }
             }
         },
@@ -6582,6 +9312,1345 @@ const docTemplate = `{
                 "success": {
                     "type": "boolean",
                     "example": true
+                }
+            }
+        },
+        "internal_grammar.AdminPointDetail": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "example_count": {
+                    "type": "integer"
+                },
+                "examples": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.GrammarExample"
+                    }
+                },
+                "explanation_html": {
+                    "type": "string"
+                },
+                "formula": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_published": {
+                    "type": "boolean"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "level_id": {
+                    "type": "string"
+                },
+                "meaning_short": {
+                    "type": "string"
+                },
+                "notes_html": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "pattern": {
+                    "type": "string"
+                },
+                "related_point_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "related_points": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.RelatedPointSummary"
+                    }
+                },
+                "topic_id": {
+                    "type": "string"
+                },
+                "topic_title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_grammar.AdminPointDetailResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_grammar.AdminPointDetail"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_grammar.AdminPointSummary": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "example_count": {
+                    "type": "integer"
+                },
+                "formula": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_published": {
+                    "type": "boolean"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "level_id": {
+                    "type": "string"
+                },
+                "meaning_short": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "pattern": {
+                    "type": "string"
+                },
+                "topic_id": {
+                    "type": "string"
+                },
+                "topic_title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_grammar.AdminPointsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.AdminPointSummary"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_grammar.AdminTopic": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_published": {
+                    "type": "boolean"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "level_id": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "point_count": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_grammar.AdminTopicResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_grammar.AdminTopic"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_grammar.AdminTopicsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.AdminTopic"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_grammar.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "field_errors": {
+                    "$ref": "#/definitions/internal_grammar.FieldErrors"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
+        "internal_grammar.ExampleInput": {
+            "type": "object",
+            "properties": {
+                "distractors": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.Furigana"
+                    }
+                },
+                "highlight_end": {
+                    "type": "integer"
+                },
+                "highlight_start": {
+                    "type": "integer"
+                },
+                "highlight_text": {
+                    "type": "string"
+                },
+                "indonesian": {
+                    "type": "string"
+                },
+                "japanese": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "tokens": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "internal_grammar.FieldErrors": {
+            "type": "object",
+            "additionalProperties": {
+                "type": "string"
+            }
+        },
+        "internal_grammar.Furigana": {
+            "type": "object",
+            "properties": {
+                "reading": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_grammar.GrammarExample": {
+            "type": "object",
+            "properties": {
+                "distractors": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.Furigana"
+                    }
+                },
+                "highlight_end": {
+                    "type": "integer"
+                },
+                "highlight_start": {
+                    "type": "integer"
+                },
+                "highlight_text": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "indonesian": {
+                    "type": "string"
+                },
+                "japanese": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "tokens": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "internal_grammar.PointDetail": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "examples": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.GrammarExample"
+                    }
+                },
+                "explanation_html": {
+                    "type": "string"
+                },
+                "formula": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "meaning_short": {
+                    "type": "string"
+                },
+                "notes_html": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "pattern": {
+                    "type": "string"
+                },
+                "related_points": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.RelatedPointSummary"
+                    }
+                },
+                "topic_id": {
+                    "type": "string"
+                },
+                "topic_title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_grammar.PointDetailResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_grammar.PointDetail"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_grammar.PointInput": {
+            "type": "object",
+            "properties": {
+                "examples": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.ExampleInput"
+                    }
+                },
+                "explanation_html": {
+                    "type": "string"
+                },
+                "formula": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "is_published": {
+                    "type": "boolean"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "level_id": {
+                    "type": "string"
+                },
+                "meaning_short": {
+                    "type": "string"
+                },
+                "notes_html": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "pattern": {
+                    "type": "string"
+                },
+                "related_point_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "topic_id": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_grammar.PointSummary": {
+            "type": "object",
+            "properties": {
+                "example_count": {
+                    "type": "integer"
+                },
+                "formula": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "meaning_short": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "pattern": {
+                    "type": "string"
+                },
+                "topic_id": {
+                    "type": "string"
+                },
+                "topic_title": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_grammar.PointsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.PointSummary"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_grammar.RelatedPointSummary": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "meaning_short": {
+                    "type": "string"
+                },
+                "pattern": {
+                    "type": "string"
+                },
+                "topic_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_grammar.StatusResponse": {
+            "type": "object",
+            "properties": {
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_grammar.TopicDetail": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "due_cards": {
+                    "type": "integer"
+                },
+                "enrolled": {
+                    "type": "boolean"
+                },
+                "enrolled_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "learning_cards": {
+                    "type": "integer"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "mastered_cards": {
+                    "type": "integer"
+                },
+                "new_cards": {
+                    "type": "integer"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "point_count": {
+                    "type": "integer"
+                },
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.PointSummary"
+                    }
+                },
+                "review_cards": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "total_cards": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_grammar.TopicDetailResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_grammar.TopicDetail"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_grammar.TopicInput": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "is_published": {
+                    "type": "boolean"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "level_id": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_grammar.TopicSummary": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "due_cards": {
+                    "type": "integer"
+                },
+                "enrolled": {
+                    "type": "boolean"
+                },
+                "enrolled_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "learning_cards": {
+                    "type": "integer"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "mastered_cards": {
+                    "type": "integer"
+                },
+                "new_cards": {
+                    "type": "integer"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "point_count": {
+                    "type": "integer"
+                },
+                "review_cards": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "total_cards": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_grammar.TopicsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.TopicSummary"
+                    }
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_kanji.AdminKanjiDetail": {
+            "type": "object",
+            "properties": {
+                "character": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "frequency": {
+                    "type": "integer"
+                },
+                "has_stroke_data": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_published": {
+                    "type": "boolean"
+                },
+                "kotoba_examples": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.KotobaExample"
+                    }
+                },
+                "kunyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string"
+                },
+                "level_id": {
+                    "type": "string"
+                },
+                "manual_examples": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.ManualExample"
+                    }
+                },
+                "meanings_en": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "meanings_id": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "onyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "radical": {
+                    "$ref": "#/definitions/internal_kanji.Radical"
+                },
+                "source_version": {
+                    "type": "string"
+                },
+                "stroke_count": {
+                    "type": "integer"
+                },
+                "stroke_data": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_kanastroke.Data"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_kanji.AdminKanjiDetailResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_kanji.AdminKanjiDetail"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_kanji.AdminKanjiListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.AdminKanjiSummary"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_kanji.AdminKanjiSummary": {
+            "type": "object",
+            "properties": {
+                "character": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "frequency": {
+                    "type": "integer"
+                },
+                "has_stroke_data": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_published": {
+                    "type": "boolean"
+                },
+                "kunyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string"
+                },
+                "level_id": {
+                    "type": "string"
+                },
+                "meanings_en": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "meanings_id": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "onyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "radical": {
+                    "$ref": "#/definitions/internal_kanji.Radical"
+                },
+                "source_version": {
+                    "type": "string"
+                },
+                "stroke_count": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_kanji.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "field_errors": {
+                    "$ref": "#/definitions/internal_kanji.FieldErrors"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
+        "internal_kanji.FieldErrors": {
+            "type": "object",
+            "additionalProperties": {
+                "type": "string"
+            }
+        },
+        "internal_kanji.Furigana": {
+            "type": "object",
+            "properties": {
+                "reading": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_kanji.KanjiDetail": {
+            "type": "object",
+            "properties": {
+                "character": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "frequency": {
+                    "type": "integer"
+                },
+                "has_stroke_data": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kotoba_examples": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.KotobaExample"
+                    }
+                },
+                "kunyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string"
+                },
+                "manual_examples": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.ManualExample"
+                    }
+                },
+                "meanings_id": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "onyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "radical": {
+                    "$ref": "#/definitions/internal_kanji.Radical"
+                },
+                "stroke_count": {
+                    "type": "integer"
+                },
+                "stroke_data": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_kanastroke.Data"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_kanji.KanjiDetailResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_kanji.KanjiDetail"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_kanji.KanjiListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.KanjiSummary"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_kanji.KanjiSet": {
+            "type": "object",
+            "properties": {
+                "due_cards": {
+                    "type": "integer"
+                },
+                "enrolled": {
+                    "type": "boolean"
+                },
+                "enrolled_at": {
+                    "type": "string"
+                },
+                "kanji_count": {
+                    "type": "integer"
+                },
+                "kanji_preview": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.KanjiSetPreviewItem"
+                    }
+                },
+                "learning_cards": {
+                    "type": "integer"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "mastered_cards": {
+                    "type": "integer"
+                },
+                "new_cards": {
+                    "type": "integer"
+                },
+                "review_cards": {
+                    "type": "integer"
+                },
+                "set_id": {
+                    "type": "string"
+                },
+                "set_number": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "total_cards": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_kanji.KanjiSetPreviewItem": {
+            "type": "object",
+            "properties": {
+                "character": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "meanings_id": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "internal_kanji.KanjiSetsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.KanjiSet"
+                    }
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_kanji.KanjiSummary": {
+            "type": "object",
+            "properties": {
+                "character": {
+                    "type": "string"
+                },
+                "frequency": {
+                    "type": "integer"
+                },
+                "has_stroke_data": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kunyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string"
+                },
+                "meanings_id": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "onyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "radical": {
+                    "$ref": "#/definitions/internal_kanji.Radical"
+                },
+                "stroke_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_kanji.KotobaExample": {
+            "type": "object",
+            "properties": {
+                "furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.Furigana"
+                    }
+                },
+                "hiragana": {
+                    "type": "string"
+                },
+                "kanji": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "romaji": {
+                    "type": "string"
+                },
+                "topic_id": {
+                    "type": "string"
+                },
+                "topic_title": {
+                    "type": "string"
+                },
+                "translation": {
+                    "type": "string"
+                },
+                "vocabulary_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_kanji.ManualExample": {
+            "type": "object",
+            "properties": {
+                "furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.Furigana"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "meaning_id": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "reading": {
+                    "type": "string"
+                },
+                "word": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_kanji.ManualExampleInput": {
+            "type": "object",
+            "properties": {
+                "furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.Furigana"
+                    }
+                },
+                "meaning_id": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "reading": {
+                    "type": "string"
+                },
+                "word": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_kanji.Radical": {
+            "type": "object",
+            "properties": {
+                "character": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "name_id": {
+                    "type": "string"
+                },
+                "stroke_count": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_kanji.RadicalResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_kanji.Radical"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_kanji.RadicalsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.Radical"
+                    }
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_kanji.UpdateKanjiInput": {
+            "type": "object",
+            "properties": {
+                "frequency": {
+                    "type": "integer"
+                },
+                "is_published": {
+                    "type": "boolean"
+                },
+                "kunyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string"
+                },
+                "level_id": {
+                    "type": "string"
+                },
+                "manual_examples": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.ManualExampleInput"
+                    }
+                },
+                "meanings_id": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "onyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "radical_id": {
+                    "type": "integer"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_kanji.UpdateRadicalInput": {
+            "type": "object",
+            "properties": {
+                "name_id": {
+                    "type": "string"
                 }
             }
         },
@@ -7770,6 +11839,790 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_reading.AdminReadingDetail": {
+            "type": "object",
+            "properties": {
+                "annotation": {
+                    "$ref": "#/definitions/internal_reading.Annotation"
+                },
+                "body_raw": {
+                    "type": "string"
+                },
+                "char_count": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_published": {
+                    "type": "boolean"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "level_id": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "paragraph_count": {
+                    "type": "integer"
+                },
+                "question_count": {
+                    "type": "integer"
+                },
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.ReadingQuestion"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "token_overrides": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.TokenOverride"
+                    }
+                },
+                "translations": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_reading.AdminReadingDetailResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_reading.AdminReadingDetail"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_reading.AdminReadingSummary": {
+            "type": "object",
+            "properties": {
+                "char_count": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_published": {
+                    "type": "boolean"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "level_id": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "paragraph_count": {
+                    "type": "integer"
+                },
+                "question_count": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_reading.AdminReadingsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.AdminReadingSummary"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_reading.AnnotatedToken": {
+            "type": "object",
+            "properties": {
+                "base": {
+                    "type": "string"
+                },
+                "gloss_id": {
+                    "type": "string"
+                },
+                "pos": {
+                    "type": "string"
+                },
+                "reading": {
+                    "type": "string"
+                },
+                "surface": {
+                    "type": "string"
+                },
+                "vocabulary_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_reading.Annotation": {
+            "type": "object",
+            "properties": {
+                "paragraphs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.Paragraph"
+                    }
+                }
+            }
+        },
+        "internal_reading.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "field_errors": {
+                    "$ref": "#/definitions/internal_reading.FieldErrors"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
+        "internal_reading.FieldErrors": {
+            "type": "object",
+            "additionalProperties": {
+                "type": "string"
+            }
+        },
+        "internal_reading.Paragraph": {
+            "type": "object",
+            "properties": {
+                "index": {
+                    "type": "integer"
+                },
+                "sentences": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.Sentence"
+                    }
+                }
+            }
+        },
+        "internal_reading.PreviewData": {
+            "type": "object",
+            "properties": {
+                "annotation": {
+                    "$ref": "#/definitions/internal_reading.Annotation"
+                },
+                "char_count": {
+                    "type": "integer"
+                },
+                "paragraph_count": {
+                    "type": "integer"
+                },
+                "token_overrides": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.TokenOverride"
+                    }
+                }
+            }
+        },
+        "internal_reading.PreviewInput": {
+            "type": "object",
+            "properties": {
+                "body_raw": {
+                    "type": "string"
+                },
+                "token_overrides": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.TokenOverride"
+                    }
+                }
+            }
+        },
+        "internal_reading.PreviewResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_reading.PreviewData"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_reading.QuestionInput": {
+            "type": "object",
+            "properties": {
+                "correct_index": {
+                    "type": "integer"
+                },
+                "explanation": {
+                    "type": "string"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.QuestionOption"
+                    }
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "prompt_text": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_reading.QuestionOption": {
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_reading.ReadingDetail": {
+            "type": "object",
+            "properties": {
+                "annotation": {
+                    "$ref": "#/definitions/internal_reading.Annotation"
+                },
+                "body_raw": {
+                    "type": "string"
+                },
+                "char_count": {
+                    "type": "integer"
+                },
+                "completed_ever": {
+                    "type": "boolean"
+                },
+                "completed_today": {
+                    "type": "boolean"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.ReadingQuestion"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "translations": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_reading.ReadingDetailResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_reading.ReadingDetail"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_reading.ReadingInput": {
+            "type": "object",
+            "properties": {
+                "body_raw": {
+                    "type": "string"
+                },
+                "is_published": {
+                    "type": "boolean"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "level_id": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.QuestionInput"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "token_overrides": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.TokenOverride"
+                    }
+                },
+                "translations": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_reading.ReadingQuestion": {
+            "type": "object",
+            "properties": {
+                "correct_index": {
+                    "type": "integer"
+                },
+                "explanation": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.QuestionOption"
+                    }
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "prompt_text": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_reading.ReadingSummary": {
+            "type": "object",
+            "properties": {
+                "char_count": {
+                    "type": "integer"
+                },
+                "completed_ever": {
+                    "type": "boolean"
+                },
+                "completed_today": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "paragraph_count": {
+                    "type": "integer"
+                },
+                "question_count": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_reading.ReadingsResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.ReadingSummary"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_reading.Sentence": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string"
+                },
+                "tokens": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.AnnotatedToken"
+                    }
+                }
+            }
+        },
+        "internal_reading.StatusResponse": {
+            "type": "object",
+            "properties": {
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_reading.TokenOverride": {
+            "type": "object",
+            "properties": {
+                "gloss_id": {
+                    "type": "string"
+                },
+                "paragraph": {
+                    "type": "integer"
+                },
+                "reading": {
+                    "type": "string"
+                },
+                "sentence": {
+                    "type": "integer"
+                },
+                "token": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_speaking.AssessmentTokenData": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "type": "string"
+                },
+                "quota": {
+                    "$ref": "#/definitions/internal_speaking.QuotaInfo"
+                },
+                "region": {
+                    "type": "string",
+                    "example": "southeastasia"
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_speaking.AssessmentTokenResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_speaking.AssessmentTokenData"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_speaking.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "type": "string"
+                },
+                "field_errors": {
+                    "$ref": "#/definitions/internal_speaking.FieldErrors"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": false
+                }
+            }
+        },
+        "internal_speaking.FieldErrors": {
+            "type": "object",
+            "additionalProperties": {
+                "type": "string"
+            }
+        },
+        "internal_speaking.Furigana": {
+            "type": "object",
+            "properties": {
+                "reading": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_speaking.QuotaInfo": {
+            "type": "object",
+            "properties": {
+                "daily_limit": {
+                    "type": "integer",
+                    "example": 50
+                },
+                "local_day": {
+                    "type": "string",
+                    "example": "2026-12-05"
+                },
+                "max_duration_seconds": {
+                    "type": "integer",
+                    "example": 15
+                },
+                "remaining": {
+                    "type": "integer",
+                    "example": 47
+                },
+                "used_today": {
+                    "type": "integer",
+                    "example": 3
+                }
+            }
+        },
+        "internal_speaking.QuotaResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_speaking.QuotaInfo"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_speaking.RecordResultData": {
+            "type": "object",
+            "properties": {
+                "attempts_count": {
+                    "type": "integer"
+                },
+                "best_accuracy_score": {
+                    "type": "number"
+                },
+                "best_completeness_score": {
+                    "type": "number"
+                },
+                "best_fluency_score": {
+                    "type": "number"
+                },
+                "best_overall_score": {
+                    "type": "number"
+                },
+                "current_streak": {
+                    "type": "integer"
+                },
+                "daily_xp_goal": {
+                    "type": "integer"
+                },
+                "is_new_best": {
+                    "type": "boolean"
+                },
+                "item_key": {
+                    "type": "string"
+                },
+                "overall_score": {
+                    "type": "number"
+                },
+                "quota": {
+                    "$ref": "#/definitions/internal_speaking.QuotaInfo"
+                },
+                "source_type": {
+                    "$ref": "#/definitions/internal_speaking.SourceType"
+                },
+                "today_xp": {
+                    "type": "integer"
+                },
+                "xp_awarded": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_speaking.RecordResultRequest": {
+            "type": "object",
+            "properties": {
+                "accuracy_score": {
+                    "type": "number",
+                    "example": 90
+                },
+                "completeness_score": {
+                    "type": "number",
+                    "example": 92
+                },
+                "duration_ms": {
+                    "type": "integer",
+                    "example": 3400
+                },
+                "fluency_score": {
+                    "type": "number",
+                    "example": 85
+                },
+                "item_key": {
+                    "type": "string",
+                    "example": "word:a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                },
+                "level": {
+                    "type": "string",
+                    "example": "N5"
+                },
+                "overall_score": {
+                    "type": "number",
+                    "example": 88.5
+                },
+                "reference_text": {
+                    "type": "string",
+                    "example": "おはようございます"
+                },
+                "source_type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_speaking.SourceType"
+                        }
+                    ],
+                    "example": "kotoba"
+                }
+            }
+        },
+        "internal_speaking.RecordResultResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_speaking.RecordResultData"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_speaking.ShadowingItem": {
+            "type": "object",
+            "properties": {
+                "attempts_count": {
+                    "type": "integer"
+                },
+                "audio_url": {
+                    "type": "string"
+                },
+                "best_overall_score": {
+                    "type": "number"
+                },
+                "context_title": {
+                    "type": "string"
+                },
+                "furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_speaking.Furigana"
+                    }
+                },
+                "item_key": {
+                    "type": "string"
+                },
+                "japanese": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "reading": {
+                    "type": "string"
+                },
+                "source_type": {
+                    "$ref": "#/definitions/internal_speaking.SourceType"
+                },
+                "translation_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_speaking.ShadowingResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_speaking.ShadowingItem"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.PaginationMeta"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_speaking.SourceType": {
+            "type": "string",
+            "enum": [
+                "kotoba",
+                "grammar",
+                "reading",
+                "listening"
+            ],
+            "x-enum-varnames": [
+                "SourceTypeKotoba",
+                "SourceTypeGrammar",
+                "SourceTypeReading",
+                "SourceTypeListening"
+            ]
+        },
         "internal_speech.TokenData": {
             "type": "object",
             "properties": {
@@ -7815,6 +12668,74 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_srs.EnrollRequest": {
+            "type": "object",
+            "properties": {
+                "source_id": {
+                    "type": "string"
+                },
+                "source_type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_srs.SourceType"
+                        }
+                    ],
+                    "example": "kotoba_topic"
+                }
+            }
+        },
+        "internal_srs.EnrollmentResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_srs.EnrollmentStatus"
+                },
+                "success": {
+                    "type": "boolean",
+                    "example": true
+                }
+            }
+        },
+        "internal_srs.EnrollmentStatus": {
+            "type": "object",
+            "properties": {
+                "due_cards": {
+                    "type": "integer"
+                },
+                "enrolled": {
+                    "type": "boolean"
+                },
+                "enrolled_at": {
+                    "type": "string"
+                },
+                "learning_cards": {
+                    "type": "integer"
+                },
+                "mastered_cards": {
+                    "type": "integer"
+                },
+                "new_cards": {
+                    "type": "integer"
+                },
+                "review_cards": {
+                    "type": "integer"
+                },
+                "source_id": {
+                    "type": "string"
+                },
+                "source_type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_srs.SourceType"
+                        }
+                    ],
+                    "example": "kotoba_topic"
+                },
+                "total_cards": {
+                    "type": "integer"
+                }
+            }
+        },
         "internal_srs.Example": {
             "type": "object",
             "properties": {
@@ -7837,6 +12758,44 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_srs.GrammarSessionCard": {
+            "type": "object",
+            "properties": {
+                "cloze_sentence": {
+                    "type": "string"
+                },
+                "example_furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_srs.Furigana"
+                    }
+                },
+                "example_indonesian": {
+                    "type": "string"
+                },
+                "example_japanese": {
+                    "type": "string"
+                },
+                "formula": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string"
+                },
+                "meaning_short": {
+                    "type": "string"
+                },
+                "pattern": {
+                    "type": "string"
+                },
+                "topic_title": {
+                    "type": "string"
+                }
+            }
+        },
         "internal_srs.IntervalPreview": {
             "type": "object",
             "properties": {
@@ -7847,6 +12806,100 @@ const docTemplate = `{
                 "seconds": {
                     "type": "integer",
                     "example": 600
+                }
+            }
+        },
+        "internal_srs.ItemType": {
+            "type": "string",
+            "enum": [
+                "vocabulary",
+                "kanji",
+                "grammar"
+            ],
+            "x-enum-varnames": [
+                "ItemTypeVocabulary",
+                "ItemTypeKanji",
+                "ItemTypeGrammar"
+            ]
+        },
+        "internal_srs.KanjiCardExample": {
+            "type": "object",
+            "properties": {
+                "furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_srs.Furigana"
+                    }
+                },
+                "meaning_id": {
+                    "type": "string"
+                },
+                "reading": {
+                    "type": "string"
+                },
+                "word": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_srs.KanjiRadicalInfo": {
+            "type": "object",
+            "properties": {
+                "character": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "name_id": {
+                    "type": "string"
+                },
+                "stroke_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_srs.KanjiSessionCard": {
+            "type": "object",
+            "properties": {
+                "character": {
+                    "type": "string"
+                },
+                "examples": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_srs.KanjiCardExample"
+                    }
+                },
+                "kunyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string"
+                },
+                "meanings_id": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "onyomi": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "radical": {
+                    "$ref": "#/definitions/internal_srs.KanjiRadicalInfo"
+                },
+                "stroke_count": {
+                    "type": "integer"
+                },
+                "stroke_data": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_kanastroke.Data"
                 }
             }
         },
@@ -7907,14 +12960,31 @@ const docTemplate = `{
                         "$ref": "#/definitions/internal_srs.Furigana"
                     }
                 },
+                "grammar_card": {
+                    "$ref": "#/definitions/internal_srs.GrammarSessionCard"
+                },
                 "hiragana": {
                     "type": "string"
                 },
                 "is_new": {
                     "type": "boolean"
                 },
+                "item_id": {
+                    "type": "string"
+                },
+                "item_type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_srs.ItemType"
+                        }
+                    ],
+                    "example": "vocabulary"
+                },
                 "kanji": {
                     "type": "string"
+                },
+                "kanji_card": {
+                    "$ref": "#/definitions/internal_srs.KanjiSessionCard"
                 },
                 "level": {
                     "type": "string"
@@ -7924,6 +12994,17 @@ const docTemplate = `{
                 },
                 "romaji": {
                     "type": "string"
+                },
+                "source_id": {
+                    "type": "string"
+                },
+                "source_type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_srs.SourceType"
+                        }
+                    ],
+                    "example": "kotoba_topic"
                 },
                 "state": {
                     "type": "integer"
@@ -7977,6 +13058,19 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_srs.SourceType": {
+            "type": "string",
+            "enum": [
+                "kotoba_topic",
+                "kanji_set",
+                "grammar_topic"
+            ],
+            "x-enum-varnames": [
+                "SourceTypeKotobaTopic",
+                "SourceTypeKanjiSet",
+                "SourceTypeGrammarTopic"
+            ]
+        },
         "internal_srs.StatsData": {
             "type": "object",
             "properties": {
@@ -8014,6 +13108,17 @@ const docTemplate = `{
                 },
                 "difficulty": {
                     "type": "number"
+                },
+                "item_id": {
+                    "type": "string"
+                },
+                "item_type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_srs.ItemType"
+                        }
+                    ],
+                    "example": "vocabulary"
                 },
                 "next_due_at": {
                     "type": "string"
@@ -8054,6 +13159,17 @@ const docTemplate = `{
                 "idempotency_key": {
                     "type": "string",
                     "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                },
+                "item_id": {
+                    "type": "string"
+                },
+                "item_type": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_srs.ItemType"
+                        }
+                    ],
+                    "example": "vocabulary"
                 },
                 "rating": {
                     "type": "integer",

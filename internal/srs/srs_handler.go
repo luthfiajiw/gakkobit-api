@@ -28,6 +28,7 @@ func (h *Handler) RegisterRoutes(app *fiber.App) {
 	group.Get("/session", h.getSession)
 	group.Get("/stats", h.getStats)
 	group.Post("/reviews", h.submitReview)
+	group.Post("/enrollments", h.enroll)
 	group.Get("/topics/:id/status", h.getTopicStatus)
 	group.Post("/topics/:id/enroll", h.enrollTopic)
 	group.Delete("/topics/:id", h.resetTopic)
@@ -165,6 +166,52 @@ func (h *Handler) submitReview(c fiber.Ctx) error {
 	return c.JSON(SubmitReviewResponse{Success: true, Data: result})
 }
 
+// enroll godoc
+// @Summary Daftarkan sumber konten ke SRS secara polimorfik
+// @Description Mendaftarkan sumber konten SRS (kotoba_topic, kanji_set, grammar_topic) ke antrean SRS pengguna secara idempoten dengan pemeriksaan akses level.
+// @Tags SRS
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param request body EnrollRequest true "Data sumber pendaftaran SRS"
+// @Success 200 {object} EnrollmentResponse
+// @Failure 400 {object} utils.ErrorRes
+// @Failure 401 {object} utils.ErrorRes
+// @Failure 403 {object} utils.ErrorRes
+// @Failure 404 {object} utils.ErrorRes
+// @Failure 501 {object} utils.ErrorRes
+// @Failure 500 {object} utils.ErrorRes
+// @Router /srs/enrollments [post]
+func (h *Handler) enroll(c fiber.Ctx) error {
+	userID, err := getUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+	}
+
+	var req EnrollRequest
+	if err := c.Bind().Body(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: "format data tidak valid"})
+	}
+
+	status, err := h.service.Enroll(c.Context(), userID, req)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidEnrollmentInput):
+			return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		case errors.Is(err, ErrLevelAccessRequired):
+			return c.Status(fiber.StatusForbidden).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		case errors.Is(err, ErrTopicNotFound), errors.Is(err, ErrSourceNotFound), errors.Is(err, utils.ErrUserNotFound):
+			return c.Status(fiber.StatusNotFound).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		case errors.Is(err, ErrSourceTypeNotSupported):
+			return c.Status(fiber.StatusNotImplemented).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		default:
+			return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal mendaftarkan sumber SRS"})
+		}
+	}
+
+	return c.JSON(EnrollmentResponse{Success: true, Data: status})
+}
+
 // getTopicStatus godoc
 // @Summary Status pendaftaran SRS sebuah topik Kotoba
 // @Description Mengambil status pendaftaran SRS dan rincian kartu (baru, belajar, review, dikuasai, jatuh tempo) untuk topik tertentu.
@@ -230,7 +277,7 @@ func (h *Handler) enrollTopic(c fiber.Ctx) error {
 		switch {
 		case errors.Is(err, ErrLevelAccessRequired):
 			return c.Status(fiber.StatusForbidden).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
-		case errors.Is(err, ErrTopicNotFound), errors.Is(err, utils.ErrUserNotFound):
+		case errors.Is(err, ErrTopicNotFound), errors.Is(err, ErrSourceNotFound), errors.Is(err, utils.ErrUserNotFound):
 			return c.Status(fiber.StatusNotFound).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
 		default:
 			return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal mendaftarkan topik ke SRS"})

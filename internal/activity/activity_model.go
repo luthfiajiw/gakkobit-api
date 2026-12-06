@@ -3,6 +3,7 @@ package activity
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,21 +14,29 @@ const (
 	RolloverHour        = 4
 	MaxFreezes          = 2
 	FreezeMilestoneStep = 7
-	DefaultHeatmapDays  = 365
-	MinHeatmapDays      = 1
-	MaxHeatmapDays      = 365
+	DefaultHeatmapDays        = 365
+	MinHeatmapDays            = 1
+	MaxHeatmapDays            = 365
+	DefaultSpeakingDailyQuota = 50
+	MasteryStabilityDays      = 21.0
 
-	KindSRSReview      = "srs_review"
-	KindSRSNew         = "srs_new"
-	KindLessonComplete = "lesson_complete"
-	KindQuizAttempt    = "quiz_attempt"
-	KindBackfill       = "backfill"
+	KindSRSReview        = "srs_review"
+	KindSRSNew           = "srs_new"
+	KindLessonComplete   = "lesson_complete"
+	KindQuizAttempt      = "quiz_attempt"
+	KindBackfill         = "backfill"
+	KindKanjiPractice    = "kanji_practice"
+	KindGrammarPractice  = "grammar_practice"
+	KindReadingComplete  = "reading_complete"
+	KindListeningAttempt = "listening_attempt"
+	KindSpeakingPractice = "speaking_practice"
 
-	XPSRSReview      int16 = 1
-	XPSRSNew         int16 = 2
-	XPLessonComplete int16 = 10
-	XPQuizAttempt    int16 = 10
-	XPBackfill       int16 = 0
+	XPSRSReview        int16 = 1
+	XPSRSNew           int16 = 2
+	XPLessonComplete   int16 = 10
+	XPQuizAttempt      int16 = 10
+	XPBackfill         int16 = 0
+	XPPracticeComplete int16 = 2
 )
 
 var (
@@ -36,6 +45,7 @@ var (
 	ErrInvalidIdempotencyKey = errors.New("idempotency key wajib diisi")
 	ErrInvalidRefID          = errors.New("ref_id wajib diisi untuk aktivitas sekali seumur hidup")
 	ErrInvalidHeatmapDays    = errors.New("parameter days harus berupa bilangan bulat antara 1 sampai 365")
+	ErrInvalidPracticeInput  = errors.New("data penyelesaian latihan tidak valid")
 )
 
 type RecordInput struct {
@@ -116,6 +126,85 @@ type HeatmapResponse struct {
 	Data    HeatmapData `json:"data"`
 }
 
+type PracticeCompleteRequest struct {
+	Kind   string    `json:"kind" example:"kanji_practice"`
+	ItemID uuid.UUID `json:"item_id" example:"a1b2c3d4-e5f6-7890-abcd-ef1234567890"`
+}
+
+func (r *PracticeCompleteRequest) Validate() error {
+	r.Kind = strings.TrimSpace(r.Kind)
+	if !isPracticeCompleteKind(r.Kind) {
+		return errors.New("kind harus salah satu dari kanji_practice, grammar_practice, reading_complete, atau speaking_practice")
+	}
+	if r.ItemID == uuid.Nil {
+		return errors.New("item_id wajib diisi")
+	}
+	return nil
+}
+
+type PracticeCompleteData struct {
+	Recorded      bool      `json:"recorded" example:"true"`
+	Kind          string    `json:"kind" example:"kanji_practice"`
+	ItemID        uuid.UUID `json:"item_id" example:"a1b2c3d4-e5f6-7890-abcd-ef1234567890"`
+	XPAwarded     int16     `json:"xp_awarded" example:"2"`
+	TodayXP       int       `json:"today_xp" example:"2"`
+	DailyXPGoal   int       `json:"daily_xp_goal" example:"20"`
+	CurrentStreak int       `json:"current_streak" example:"1"`
+}
+
+type PracticeCompleteResponse struct {
+	Success bool                 `json:"success" example:"true"`
+	Data    PracticeCompleteData `json:"data"`
+}
+
+type KotobaProgress struct {
+	EnrolledCards int `json:"enrolled_cards" example:"40"`
+	MasteredCards int `json:"mastered_cards" example:"12"`
+}
+
+type KanjiProgress struct {
+	EnrolledCards  int `json:"enrolled_cards" example:"20"`
+	MasteredCards  int `json:"mastered_cards" example:"5"`
+	TotalPublished int `json:"total_published" example:"80"`
+}
+
+type GrammarProgress struct {
+	EnrolledCards  int `json:"enrolled_cards" example:"15"`
+	MasteredCards  int `json:"mastered_cards" example:"4"`
+	TotalPublished int `json:"total_published" example:"30"`
+}
+
+type ReadingProgress struct {
+	CompletedCount int `json:"completed_count" example:"3"`
+	TotalPublished int `json:"total_published" example:"10"`
+}
+
+type ListeningProgress struct {
+	CompletedSets      int `json:"completed_sets" example:"2"`
+	TotalPublishedSets int `json:"total_published_sets" example:"8"`
+}
+
+type SpeakingProgress struct {
+	PracticedItems   int     `json:"practiced_items" example:"14"`
+	AverageBestScore float64 `json:"average_best_score" example:"84.2"`
+	DailyQuotaUsed   int     `json:"daily_quota_used" example:"3"`
+	DailyQuotaLimit  int     `json:"daily_quota_limit" example:"50"`
+}
+
+type LearningProgress struct {
+	Kotoba    KotobaProgress    `json:"kotoba"`
+	Kanji     KanjiProgress     `json:"kanji"`
+	Grammar   GrammarProgress   `json:"grammar"`
+	Reading   ReadingProgress   `json:"reading"`
+	Listening ListeningProgress `json:"listening"`
+	Speaking  SpeakingProgress  `json:"speaking"`
+}
+
+type LearningProgressResponse struct {
+	Success bool             `json:"success" example:"true"`
+	Data    LearningProgress `json:"data"`
+}
+
 type UserSettings struct {
 	Timezone    string
 	DailyXPGoal int
@@ -132,7 +221,17 @@ type StreakState struct {
 
 func isValidKind(kind string) bool {
 	switch kind {
-	case KindSRSReview, KindSRSNew, KindLessonComplete, KindQuizAttempt, KindBackfill:
+	case KindSRSReview, KindSRSNew, KindLessonComplete, KindQuizAttempt, KindBackfill,
+		KindKanjiPractice, KindGrammarPractice, KindReadingComplete, KindListeningAttempt, KindSpeakingPractice:
+		return true
+	default:
+		return false
+	}
+}
+
+func isPracticeCompleteKind(kind string) bool {
+	switch kind {
+	case KindKanjiPractice, KindGrammarPractice, KindReadingComplete, KindSpeakingPractice:
 		return true
 	default:
 		return false
