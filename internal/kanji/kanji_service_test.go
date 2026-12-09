@@ -235,6 +235,40 @@ func TestKanjiServiceAutomatic20KanjiSetsAndDeterministicIDs(t *testing.T) {
 	if _, err := svc.ResolveSet(context.Background(), uuid.New()); !errors.Is(err, ErrSetNotFound) {
 		t.Fatalf("expected ErrSetNotFound for unknown set, got %v", err)
 	}
+
+	// ListSets excludes inactive/denied levels via LevelAccessChecker
+	n4ID := repo.levelByCode["N4"]
+	repo.publishedRows = append(repo.publishedRows, PublishedSetKanjiRow{
+		ID:         uuid.New(),
+		LevelID:    n4ID,
+		LevelCode:  "N4",
+		Character:  "休",
+		MeaningsID: []string{"istirahat"},
+	})
+	onlyN5 := stubLevelAccessFunc(func(_ context.Context, _, levelID uuid.UUID) (bool, error) {
+		return levelID == n5ID, nil
+	})
+	gatedSvc := NewService(nil, repo, onlyN5)
+	allActiveSets, err := gatedSvc.ListSets(context.Background(), userID, "")
+	if err != nil {
+		t.Fatalf("gatedSvc.ListSets(\"\") error = %v", err)
+	}
+	if len(allActiveSets) != 2 {
+		t.Fatalf("expected only 2 N5 sets when N4 is inactive, got %d (%+v)", len(allActiveSets), allActiveSets)
+	}
+	n4Sets, err := gatedSvc.ListSets(context.Background(), userID, "N4")
+	if err != nil {
+		t.Fatalf("gatedSvc.ListSets(\"N4\") error = %v", err)
+	}
+	if len(n4Sets) != 0 {
+		t.Fatalf("expected 0 sets for inactive N4, got %d", len(n4Sets))
+	}
+}
+
+type stubLevelAccessFunc func(ctx context.Context, userID, levelID uuid.UUID) (bool, error)
+
+func (f stubLevelAccessFunc) CanAccessLevel(ctx context.Context, userID, levelID uuid.UUID) (bool, error) {
+	return f(ctx, userID, levelID)
 }
 
 func TestKanjiServiceStudentDetailAndLevelAccess(t *testing.T) {

@@ -7,9 +7,11 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"nihon-no-hikari-api/pkg/db"
 	"nihon-no-hikari-api/pkg/kanastroke"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type ItemType string
@@ -143,6 +145,33 @@ type AllowAllLevelAccess struct{}
 
 func (AllowAllLevelAccess) CanAccessLevel(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
 	return true, nil
+}
+
+// ActiveLevelAccess checks whether the target JLPT level exists and is active.
+type ActiveLevelAccess struct {
+	q db.Querier
+}
+
+func NewActiveLevelAccess(q db.Querier) ActiveLevelAccess {
+	return ActiveLevelAccess{q: q}
+}
+
+func (a ActiveLevelAccess) CanAccessLevel(ctx context.Context, _ uuid.UUID, levelID uuid.UUID) (bool, error) {
+	if a.q == nil {
+		return false, errors.New("level access querier is nil")
+	}
+	if levelID == uuid.Nil {
+		return false, nil
+	}
+	var active bool
+	err := a.q.QueryRow(ctx, `SELECT is_active FROM public.levels WHERE id = $1`, levelID).Scan(&active)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return active, nil
 }
 
 type CardState struct {
@@ -455,6 +484,7 @@ type LockedCard struct {
 	ItemID        uuid.UUID
 	SourceType    SourceType
 	SourceID      uuid.UUID
+	LevelID       uuid.UUID
 	SourceActive  bool
 	SourceVisible bool
 	IntroducedAt  *time.Time

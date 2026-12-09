@@ -99,7 +99,7 @@ func (r *dbRepository) ListPaginated(ctx context.Context, f Filter, admin bool) 
 		search = f.Pagination.Search
 	}
 	const topicWhere = `
-        WHERE ($1 OR (t.is_active AND t.is_visible)) AND ($2='' OR l.code=$2)
+        WHERE ($1 OR (t.is_active AND t.is_visible AND l.is_active)) AND ($2='' OR l.code=$2)
         AND ($3='' OR strpos(lower(t.title || ' ' || t.description),lower($3))>0)
         AND ($4='' OR $4='all' OR ($4='active' AND t.is_active) OR ($4='inactive' AND NOT t.is_active))
         AND ($5='' OR $5='all' OR t.category=$5)`
@@ -143,7 +143,7 @@ func (r *dbRepository) List(ctx context.Context, f Filter, admin bool) ([]Topic,
 	return topics, err
 }
 func (r *dbRepository) Get(ctx context.Context, id uuid.UUID, admin bool) (Topic, error) {
-	return scanTopic(r.q.QueryRow(ctx, `SELECT `+topicColumns+`,`+vocabularyJSON+topicFrom+` WHERE t.id=$1 AND ($2 OR t.is_active)`, id, admin))
+	return scanTopic(r.q.QueryRow(ctx, `SELECT `+topicColumns+`,`+vocabularyJSON+topicFrom+` WHERE t.id=$1 AND ($2 OR (t.is_active AND l.is_active))`, id, admin))
 }
 func (r *dbRepository) LockTopic(ctx context.Context, id uuid.UUID) (int64, error) {
 	var version int64

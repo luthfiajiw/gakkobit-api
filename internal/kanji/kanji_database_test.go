@@ -21,7 +21,7 @@ func execSQL(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 }
 
 func TestKanjiMigration26AndDatabaseEndToEnd(t *testing.T) {
-	pool := testdb.New(t, 26)
+	pool := testdb.New(t, 31)
 	ctx := context.Background()
 
 	// 1. Verify all 214 Kangxi radicals were seeded by migration 26

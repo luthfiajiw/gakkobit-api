@@ -52,6 +52,7 @@ type TopicSummary struct {
 	Title         string     `json:"title"`
 	Description   string     `json:"description"`
 	Level         string     `json:"level"`
+	levelID       uuid.UUID  `json:"-"`
 	OrderIndex    int        `json:"order_index"`
 	PointCount    int        `json:"point_count"`
 	Enrolled      bool       `json:"enrolled"`

@@ -57,6 +57,7 @@ func (r *dbRepository) ListLevels(ctx context.Context) ([]LevelRow, error) {
 		SELECT id, code
 		FROM levels
 		WHERE code IN ('N5', 'N4', 'N3', 'N2', 'N1')
+		  AND is_active = true
 		ORDER BY CASE code
 			WHEN 'N5' THEN 1
 			WHEN 'N4' THEN 2
@@ -297,6 +298,7 @@ func (r *dbRepository) ListKotobaShadowingSources(ctx context.Context, levelIDs 
 		JOIN levels l ON l.id = t.level_id
 		WHERE t.is_active = true
 		  AND t.is_visible = true
+		  AND l.is_active = true
 		  AND t.level_id = ANY($1::uuid[])
 		ORDER BY CASE l.code
 			WHEN 'N5' THEN 1
@@ -352,6 +354,7 @@ func (r *dbRepository) ListGrammarShadowingSources(ctx context.Context, levelIDs
 		JOIN levels l ON l.id = gp.level_id
 		WHERE gt.is_published = true
 		  AND gp.is_published = true
+		  AND l.is_active = true
 		  AND gp.level_id = ANY($1::uuid[])
 		ORDER BY CASE l.code
 			WHEN 'N5' THEN 1
@@ -400,6 +403,7 @@ func (r *dbRepository) ListReadingShadowingSources(ctx context.Context, levelIDs
 		FROM readings r
 		JOIN levels l ON l.id = r.level_id
 		WHERE r.is_published = true
+		  AND l.is_active = true
 		  AND r.level_id = ANY($1::uuid[])
 		ORDER BY CASE l.code
 			WHEN 'N5' THEN 1
@@ -449,6 +453,7 @@ func (r *dbRepository) ListListeningShadowingSources(ctx context.Context, levelI
 		JOIN levels l ON l.id = ls.level_id
 		LEFT JOIN listening_media lm ON lm.id = li.audio_media_id AND lm.status = 'ready'
 		WHERE ls.is_published = true
+		  AND l.is_active = true
 		  AND ls.level_id = ANY($1::uuid[])
 		ORDER BY CASE l.code
 			WHEN 'N5' THEN 1

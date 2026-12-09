@@ -13,9 +13,10 @@ import (
 )
 
 func TestModuleAndLessonProgressSynchronizationDatabase(t *testing.T) {
-	pool := testdb.New(t, 20)
+	pool := testdb.New(t, 30)
 	ctx := context.Background()
 	userID, _, _, _ := testdb.Fixture(t, pool)
+	testdb.Migrate(t, pool, 31, "up")
 	repo := NewRepository(pool)
 
 	exec := func(sql string, args ...any) {
@@ -145,5 +146,27 @@ func TestModuleAndLessonProgressSynchronizationDatabase(t *testing.T) {
 	}
 	if prog3A.ModuleID != module3ID || prog3A.ModuleStatus != model.StatusInProgress {
 		t.Fatalf("expected module 3 in_progress when final_exam exists, got module=%s status=%s", prog3A.ModuleID, prog3A.ModuleStatus)
+	}
+
+	// 8. Deactivating the level hides course/lessons and blocks progress updates with NotFound.
+	exec(`UPDATE levels SET is_active = false`)
+	courses, err := repo.List(ctx)
+	if err != nil || len(courses) != 0 {
+		t.Fatalf("expected 0 courses for inactive level, got %d err=%v", len(courses), err)
+	}
+	if _, err := repo.GetCourseDetail(ctx, courseID, userID); !errors.Is(err, utils.ErrCourseNotFound) {
+		t.Fatalf("expected ErrCourseNotFound for inactive level, got %v", err)
+	}
+	if _, err := repo.ListLessons(ctx, courseID, userID); !errors.Is(err, utils.ErrCourseNotFound) {
+		t.Fatalf("expected ErrCourseNotFound in ListLessons for inactive level, got %v", err)
+	}
+	if _, err := repo.GetLessonDetail(ctx, lesson3AID); !errors.Is(err, utils.ErrLessonNotFound) {
+		t.Fatalf("expected ErrLessonNotFound for inactive level, got %v", err)
+	}
+	if _, err := repo.UpsertLessonProgress(ctx, lesson3AID, userID, model.UpsertLessonProgressRequest{Status: &inProgress}); !errors.Is(err, utils.ErrLessonNotFound) {
+		t.Fatalf("expected ErrLessonNotFound in UpsertLessonProgress for inactive level, got %v", err)
+	}
+	if _, err := repo.UpsertModuleProgress(ctx, courseID, module3ID, userID, model.UpsertModuleProgressRequest{Status: &inProgress}); !errors.Is(err, utils.ErrModuleNotFound) {
+		t.Fatalf("expected ErrModuleNotFound in UpsertModuleProgress for inactive level, got %v", err)
 	}
 }

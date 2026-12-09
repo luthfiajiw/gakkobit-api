@@ -84,6 +84,7 @@ func (r *dbRepository) ListStudentPaginated(ctx context.Context, f Filter) ([]Ka
 		LEFT JOIN levels l ON l.id = k.level_id
 		LEFT JOIN kanji_radicals kr ON kr.id = k.radical_id
 		WHERE k.is_published = true
+		  AND l.is_active = true
 		  AND ($1 = '' OR l.code = $1)
 		  AND (
 			$2 = ''
@@ -317,7 +318,7 @@ func (r *dbRepository) GetByID(ctx context.Context, id uuid.UUID, admin bool) (A
 		FROM kanji k
 		LEFT JOIN levels l ON l.id = k.level_id
 		LEFT JOIN kanji_radicals kr ON kr.id = k.radical_id
-		WHERE k.id = $1 AND ($2 OR k.is_published = true)
+		WHERE k.id = $1 AND ($2 OR (k.is_published = true AND COALESCE(l.is_active, false) = true))
 	`, id, admin).Scan(
 		&detail.ID,
 		&detail.Character,
@@ -620,6 +621,7 @@ func (r *dbRepository) ListPublishedForSets(ctx context.Context, levelCode strin
 		JOIN levels l ON l.id = k.level_id
 		JOIN jlpt j ON j.code = l.code
 		WHERE k.is_published = true
+		  AND l.is_active = true
 		  AND ($1 = '' OR l.code = $1)
 		ORDER BY j.ord ASC, k.order_index ASC, k.id ASC
 	`, levelCode)
@@ -692,9 +694,10 @@ func (r *dbRepository) GetSetSRSStats(ctx context.Context, userID uuid.UUID, set
 			COUNT(*) FILTER (WHERE c.introduced_at IS NOT NULL AND c.state IN (1, 3))::int AS learning_cards,
 			COUNT(*) FILTER (WHERE c.state = 2 AND c.stability < $4)::int AS review_cards,
 			COUNT(*) FILTER (WHERE c.state = 2 AND c.stability >= $4)::int AS mastered_cards,
-			COUNT(*) FILTER (WHERE k.is_published AND c.introduced_at IS NOT NULL AND c.due_at < $3)::int AS due_cards
+			COUNT(*) FILTER (WHERE k.is_published AND kl.is_active AND c.introduced_at IS NOT NULL AND c.due_at < $3)::int AS due_cards
 		FROM srs_cards c
 		JOIN kanji k ON k.id = c.item_id
+		JOIN levels kl ON kl.id = k.level_id
 		WHERE c.user_id = $1
 		  AND c.item_type = 'kanji'
 		  AND c.source_type = 'kanji_set'

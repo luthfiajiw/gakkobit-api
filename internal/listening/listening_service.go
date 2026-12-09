@@ -317,6 +317,15 @@ func (s *service) AnswerPracticeItem(ctx context.Context, userID, attemptID uuid
 		if err != nil {
 			return err
 		}
+		if att.LevelID != uuid.Nil {
+			allowed, err := s.levelAccess.CanAccessLevel(ctx, userID, att.LevelID)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return ErrLevelAccessRequired
+			}
+		}
 		if att.SubmittedAt != nil {
 			return ErrAttemptAlreadySubmitted
 		}
@@ -374,6 +383,15 @@ func (s *service) SubmitAttempt(ctx context.Context, userID, attemptID uuid.UUID
 		att, err := repo.LockAttemptForUpdate(ctx, attemptID, userID)
 		if err != nil {
 			return err
+		}
+		if att.LevelID != uuid.Nil {
+			allowed, err := s.levelAccess.CanAccessLevel(ctx, userID, att.LevelID)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return ErrLevelAccessRequired
+			}
 		}
 		if att.SubmittedAt != nil {
 			return ErrAttemptAlreadySubmitted
@@ -513,6 +531,15 @@ func (s *service) GetAttemptDetail(ctx context.Context, userID, attemptID uuid.U
 	att, err := s.repo.GetAttempt(ctx, attemptID, userID)
 	if err != nil {
 		return AttemptDetailData{}, err
+	}
+	if att.LevelID != uuid.Nil {
+		allowed, err := s.levelAccess.CanAccessLevel(ctx, userID, att.LevelID)
+		if err != nil {
+			return AttemptDetailData{}, err
+		}
+		if !allowed {
+			return AttemptDetailData{}, ErrLevelAccessRequired
+		}
 	}
 	items, err := s.repo.ListItemsBySetID(ctx, att.SetID)
 	if err != nil {

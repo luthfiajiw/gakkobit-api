@@ -38,6 +38,7 @@ func newMockReadingRepo() *mockReadingRepo {
 		tz: "Asia/Jakarta",
 		levelByCode: map[string]uuid.UUID{
 			"N5": uuid.MustParse("11111111-1111-1111-1111-111111111115"),
+			"N4": uuid.MustParse("11111111-1111-1111-1111-111111111114"),
 		},
 		glosses: make(map[string]GlossMatch),
 		readings: make(map[uuid.UUID]struct {
@@ -326,4 +327,36 @@ func TestReadingServiceAnnotateOverridesSurvivalAndAccess(t *testing.T) {
 	if _, err := deniedSvc.GetStudentDetail(context.Background(), uuid.New(), created.ID); !errors.Is(err, ErrLevelAccessRequired) {
 		t.Fatalf("expected ErrLevelAccessRequired, got %v", err)
 	}
+
+	// ListStudent excludes inactive/denied levels while keeping active ones
+	n4Reading, err := svc.Create(context.Background(), ReadingInput{
+		Title:        "Bacaan N4",
+		Level:        "N4",
+		OrderIndex:   2,
+		BodyRaw:      "明日東京へ行きます。",
+		Translations: []string{"Besok pergi ke Tokyo."},
+		Questions:    []QuestionInput{{PromptText: "Ke mana?", Options: []QuestionOption{{Label: "Tokyo"}, {Label: "Osaka"}}, CorrectIndex: 0}},
+		IsPublished:  true,
+	})
+	if err != nil {
+		t.Fatalf("Create(N4) error = %v", err)
+	}
+	n5ID := repo.levelByCode["N5"]
+	onlyN5 := stubLevelAccessFunc(func(_ context.Context, _, levelID uuid.UUID) (bool, error) {
+		return levelID == n5ID, nil
+	})
+	gatedSvc := NewService(nil, repo, tok, onlyN5)
+	studentList, meta, err := gatedSvc.ListStudent(context.Background(), uuid.New(), Filter{})
+	if err != nil {
+		t.Fatalf("ListStudent error = %v", err)
+	}
+	if len(studentList) != 1 || meta.Total != 1 || studentList[0].ID != created.ID || studentList[0].ID == n4Reading.ID {
+		t.Fatalf("expected only N5 reading, got len=%d meta=%+v items=%+v", len(studentList), meta, studentList)
+	}
+}
+
+type stubLevelAccessFunc func(ctx context.Context, userID, levelID uuid.UUID) (bool, error)
+
+func (f stubLevelAccessFunc) CanAccessLevel(ctx context.Context, userID, levelID uuid.UUID) (bool, error) {
+	return f(ctx, userID, levelID)
 }

@@ -179,6 +179,13 @@ func (s *service) RecordResult(ctx context.Context, userID uuid.UUID, req Record
 			if err != nil {
 				return err
 			}
+			allowed, err := s.levelAccess.CanAccessLevel(ctx, userID, id)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return ErrLevelAccessRequired
+			}
 			levelID = &id
 		}
 

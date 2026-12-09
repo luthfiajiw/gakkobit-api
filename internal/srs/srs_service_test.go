@@ -10,7 +10,32 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+type fakeRow struct {
+	scanFn func(dest ...any) error
+}
+
+func (r fakeRow) Scan(dest ...any) error {
+	return r.scanFn(dest...)
+}
+
+type fakeQuerier struct {
+	queryRowFn func(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+func (f fakeQuerier) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
+
+func (f fakeQuerier) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, nil
+}
+
+func (f fakeQuerier) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return f.queryRowFn(ctx, sql, args...)
+}
 
 type stubLevelAccess struct {
 	allow bool
@@ -679,16 +704,16 @@ func TestSRSServiceGetStatsCanonicalLevelsAndAccuracyRounding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetStats() error = %v", err)
 	}
-	if len(stats.MasteryByLevel) != 5 {
-		t.Fatalf("expected 5 canonical levels, got %d", len(stats.MasteryByLevel))
+	if len(stats.MasteryByLevel) != 2 {
+		t.Fatalf("expected 2 active levels, got %d (%+v)", len(stats.MasteryByLevel), stats.MasteryByLevel)
 	}
-	wantCodes := []string{"N5", "N4", "N3", "N2", "N1"}
+	wantCodes := []string{"N5", "N3"}
 	for i, code := range wantCodes {
 		if stats.MasteryByLevel[i].LevelCode != code {
 			t.Fatalf("level[%d] = %s; want %s", i, stats.MasteryByLevel[i].LevelCode, code)
 		}
 	}
-	if stats.MasteryByLevel[0].MasteredVocab != 15 || stats.MasteryByLevel[1].TotalVocab != 0 || stats.MasteryByLevel[2].LearningVocab != 4 {
+	if stats.MasteryByLevel[0].MasteredVocab != 15 || stats.MasteryByLevel[1].LearningVocab != 4 {
 		t.Fatalf("unexpected mastery values: %+v", stats.MasteryByLevel)
 	}
 	if stats.Accuracy30d.TotalReviews != 3 || stats.Accuracy30d.CorrectReviews != 2 || stats.Accuracy30d.AccuracyPercent != 66.7 {
@@ -721,5 +746,127 @@ func TestBuildClozeSentence(t *testing.T) {
 	}
 	if got := BuildClozeSentence(sentence, "", nil, nil); got != sentence {
 		t.Fatalf("fallback cloze = %q; want %q", got, sentence)
+	}
+}
+
+func TestActiveLevelAccess(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	levelID := uuid.New()
+
+	t.Run("nil querier returns error", func(t *testing.T) {
+		checker := NewActiveLevelAccess(nil)
+		allowed, err := checker.CanAccessLevel(ctx, userID, levelID)
+		if err == nil || allowed {
+			t.Fatalf("expected error and false, got allowed=%v err=%v", allowed, err)
+		}
+	})
+
+	t.Run("nil levelID returns false without querying", func(t *testing.T) {
+		called := false
+		checker := NewActiveLevelAccess(fakeQuerier{
+			queryRowFn: func(context.Context, string, ...any) pgx.Row {
+				called = true
+				return fakeRow{scanFn: func(...any) error { return nil }}
+			},
+		})
+		allowed, err := checker.CanAccessLevel(ctx, userID, uuid.Nil)
+		if err != nil || allowed || called {
+			t.Fatalf("expected false/nil/not-called, got allowed=%v err=%v called=%v", allowed, err, called)
+		}
+	})
+
+	t.Run("missing level returns false, nil", func(t *testing.T) {
+		checker := NewActiveLevelAccess(fakeQuerier{
+			queryRowFn: func(context.Context, string, ...any) pgx.Row {
+				return fakeRow{scanFn: func(...any) error { return pgx.ErrNoRows }}
+			},
+		})
+		allowed, err := checker.CanAccessLevel(ctx, userID, levelID)
+		if err != nil || allowed {
+			t.Fatalf("expected false/nil, got allowed=%v err=%v", allowed, err)
+		}
+	})
+
+	t.Run("inactive level returns false, nil", func(t *testing.T) {
+		checker := NewActiveLevelAccess(fakeQuerier{
+			queryRowFn: func(context.Context, string, ...any) pgx.Row {
+				return fakeRow{scanFn: func(dest ...any) error {
+					*(dest[0].(*bool)) = false
+					return nil
+				}}
+			},
+		})
+		allowed, err := checker.CanAccessLevel(ctx, userID, levelID)
+		if err != nil || allowed {
+			t.Fatalf("expected false/nil, got allowed=%v err=%v", allowed, err)
+		}
+	})
+
+	t.Run("active level returns true, nil", func(t *testing.T) {
+		checker := NewActiveLevelAccess(fakeQuerier{
+			queryRowFn: func(_ context.Context, sql string, args ...any) pgx.Row {
+				if len(args) != 1 || args[0] != levelID {
+					t.Fatalf("unexpected args: %v", args)
+				}
+				return fakeRow{scanFn: func(dest ...any) error {
+					*(dest[0].(*bool)) = true
+					return nil
+				}}
+			},
+		})
+		allowed, err := checker.CanAccessLevel(ctx, userID, levelID)
+		if err != nil || !allowed {
+			t.Fatalf("expected true/nil, got allowed=%v err=%v", allowed, err)
+		}
+	})
+
+	t.Run("db error propagates", func(t *testing.T) {
+		dbErr := errors.New("connection refused")
+		checker := NewActiveLevelAccess(fakeQuerier{
+			queryRowFn: func(context.Context, string, ...any) pgx.Row {
+				return fakeRow{scanFn: func(...any) error { return dbErr }}
+			},
+		})
+		allowed, err := checker.CanAccessLevel(ctx, userID, levelID)
+		if !errors.Is(err, dbErr) || allowed {
+			t.Fatalf("expected dbErr and false, got allowed=%v err=%v", allowed, err)
+		}
+	})
+}
+
+func TestSRSServiceLevelAccessOnStatusAndReview(t *testing.T) {
+	userID := uuid.New()
+	topicID := uuid.New()
+	vocabID := uuid.New()
+	levelID := uuid.New()
+	now := time.Date(2026, 5, 10, 10, 0, 0, 0, time.UTC)
+
+	repo := newMockSRSRepo()
+	repo.topics[topicID] = TopicInfo{ID: topicID, LevelID: levelID, IsActive: true, IsVisible: true}
+	repo.cards[cardKey{itemType: ItemTypeVocabulary, itemID: vocabID}] = LockedCard{
+		UserID:        userID,
+		ItemType:      ItemTypeVocabulary,
+		ItemID:        vocabID,
+		SourceType:    SourceTypeKotobaTopic,
+		SourceID:      topicID,
+		LevelID:       levelID,
+		SourceActive:  true,
+		SourceVisible: true,
+		CardState:     CardState{State: StateNew, DueAt: now},
+	}
+
+	deniedSvc := NewService(nil, repo, nil, nil, stubLevelAccess{allow: false})
+	if _, err := deniedSvc.GetTopicStatus(context.Background(), userID, topicID); !errors.Is(err, ErrLevelAccessRequired) {
+		t.Fatalf("GetTopicStatus expected ErrLevelAccessRequired, got %v", err)
+	}
+	if _, err := deniedSvc.SubmitReview(context.Background(), userID, SubmitReviewRequest{
+		ItemType:       ItemTypeVocabulary,
+		ItemID:         vocabID,
+		Rating:         RatingGood,
+		DurationMs:     1000,
+		IdempotencyKey: "denied-lvl-1",
+	}); !errors.Is(err, ErrLevelAccessRequired) {
+		t.Fatalf("SubmitReview expected ErrLevelAccessRequired, got %v", err)
 	}
 }

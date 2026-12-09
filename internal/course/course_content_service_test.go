@@ -31,10 +31,13 @@ type contentRepositoryStub struct {
 	siblings      func(context.Context, string, uuid.UUID) ([]uuid.UUID, error)
 	order         func(context.Context, string, model.ReorderRequest) error
 	prerequisites func(context.Context, string, uuid.UUID, []uuid.UUID) (int, bool, error)
-	level         func(context.Context, uuid.UUID) (model.Level, error)
-	createLevel   func(context.Context, uuid.UUID, model.LevelInput) (model.Level, error)
-	updateLevel   func(context.Context, uuid.UUID, model.LevelInput) (model.Level, error)
-	deleteLevel   func(context.Context, uuid.UUID) error
+	level             func(context.Context, uuid.UUID) (model.Level, error)
+	levels            func(context.Context) ([]model.Level, error)
+	activeLevels      func(context.Context) ([]model.Level, error)
+	createLevel       func(context.Context, uuid.UUID, model.LevelInput) (model.Level, error)
+	updateLevel       func(context.Context, uuid.UUID, model.LevelInput) (model.Level, error)
+	updateLevelStatus func(context.Context, uuid.UUID, bool) (model.Level, error)
+	deleteLevel       func(context.Context, uuid.UUID) error
 }
 
 type transactionToken struct{ pgx.Tx }
@@ -111,6 +114,27 @@ func (r *contentRepositoryStub) LockSiblings(c context.Context, k string, id uui
 
 func (r *contentRepositoryStub) ApplyOrder(c context.Context, k string, v model.ReorderRequest) error {
 	return r.order(c, k, v)
+}
+
+func (r *contentRepositoryStub) Levels(ctx context.Context) ([]model.Level, error) {
+	if r.levels != nil {
+		return r.levels(ctx)
+	}
+	return nil, errors.New("unexpected Levels call")
+}
+
+func (r *contentRepositoryStub) ActiveLevels(ctx context.Context) ([]model.Level, error) {
+	if r.activeLevels != nil {
+		return r.activeLevels(ctx)
+	}
+	return nil, errors.New("unexpected ActiveLevels call")
+}
+
+func (r *contentRepositoryStub) UpdateLevelStatus(ctx context.Context, id uuid.UUID, isActive bool) (model.Level, error) {
+	if r.updateLevelStatus != nil {
+		return r.updateLevelStatus(ctx, id, isActive)
+	}
+	return model.Level{}, errors.New("unexpected UpdateLevelStatus call")
 }
 
 func (r *contentRepositoryStub) Level(ctx context.Context, id uuid.UUID) (model.Level, error) {
@@ -424,5 +448,53 @@ func TestLevelCRUDValidationAndOperations(t *testing.T) {
 	delRes, err := svc.DeleteAdminLevel(ctx, levelID)
 	if err != nil || !delRes.Success {
 		t.Fatalf("delete failed: %v, %+v", err, delRes)
+	}
+}
+
+func TestPublicLevelsUsesActiveLevelsAndStatusToggle(t *testing.T) {
+	ctx := context.Background()
+	levelID := uuid.New()
+	activeCalled := false
+	levelsCalled := false
+
+	repo := &contentRepositoryStub{
+		levels: func(context.Context) ([]model.Level, error) {
+			levelsCalled = true
+			return []model.Level{
+				{ID: levelID, Code: "N5", Name: "JLPT N5", IsActive: true},
+				{ID: uuid.New(), Code: "N4", Name: "JLPT N4", IsActive: false},
+			}, nil
+		},
+		activeLevels: func(context.Context) ([]model.Level, error) {
+			activeCalled = true
+			return []model.Level{
+				{ID: levelID, Code: "N5", Name: "JLPT N5", IsActive: true},
+			}, nil
+		},
+		updateLevelStatus: func(_ context.Context, id uuid.UUID, isActive bool) (model.Level, error) {
+			if id != levelID {
+				t.Fatalf("unexpected level id: %v", id)
+			}
+			return model.Level{ID: id, Code: "N5", Name: "JLPT N5", IsActive: isActive}, nil
+		},
+	}
+
+	svc := newStubService(repo)
+	pubRes, err := svc.PublicLevels(ctx)
+	if err != nil {
+		t.Fatalf("PublicLevels() error = %v", err)
+	}
+	if !activeCalled || levelsCalled || len(pubRes.Data) != 1 || !pubRes.Data[0].IsActive {
+		t.Fatalf("PublicLevels did not use ActiveLevels properly: activeCalled=%v levelsCalled=%v data=%+v", activeCalled, levelsCalled, pubRes.Data)
+	}
+
+	if _, err := svc.UpdateAdminLevelStatus(ctx, levelID, model.UpdateLevelStatusRequest{}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for nil is_active, got %v", err)
+	}
+
+	isTrue := true
+	toggled, err := svc.UpdateAdminLevelStatus(ctx, levelID, model.UpdateLevelStatusRequest{IsActive: &isTrue})
+	if err != nil || !toggled.Data.IsActive {
+		t.Fatalf("UpdateAdminLevelStatus failed: err=%v data=%+v", err, toggled)
 	}
 }

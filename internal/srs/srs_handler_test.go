@@ -140,6 +140,36 @@ func TestSRSHandlerRoutes(t *testing.T) {
 		}
 	})
 
+	t.Run("submit review and topic status map ErrLevelAccessRequired to 403", func(t *testing.T) {
+		app := setupApp(&serviceStub{reviewErr: ErrLevelAccessRequired, topicStatErr: ErrLevelAccessRequired})
+		body, _ := json.Marshal(SubmitReviewRequest{
+			VocabularyID:   vocabID,
+			Rating:         RatingGood,
+			DurationMs:     1200,
+			IdempotencyKey: "k-403",
+		})
+		req := httptest.NewRequest("POST", "/api/v1/srs/reviews", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer tok")
+		req.Header.Set("Content-Type", "application/json")
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != fiber.StatusForbidden {
+			t.Fatalf("submit review status=%d; want 403", res.StatusCode)
+		}
+
+		statusReq := httptest.NewRequest("GET", "/api/v1/srs/topics/"+topicID.String()+"/status", nil)
+		statusReq.Header.Set("Authorization", "Bearer tok")
+		statusRes, err := app.Test(statusReq)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if statusRes.StatusCode != fiber.StatusForbidden {
+			t.Fatalf("topic status=%d; want 403", statusRes.StatusCode)
+		}
+	})
+
 	t.Run("reset topic returns 200 success message", func(t *testing.T) {
 		app := setupApp(&serviceStub{})
 		req := httptest.NewRequest("DELETE", "/api/v1/srs/topics/"+topicID.String(), nil)

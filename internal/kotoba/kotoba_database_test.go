@@ -143,7 +143,7 @@ func TestKotobaDropAudioMigrationDatabase(t *testing.T) {
 }
 
 func TestKotobaDatabase(t *testing.T) {
-	pool := testdb.New(t, 24)
+	pool := testdb.New(t, 31)
 	ctx := context.Background()
 	user := uuid.New()
 	execSQL(t, pool, `INSERT INTO users(id,email,display_name,role) VALUES($1,'kotoba@example.test','Kotoba Admin','Admin')`, user)

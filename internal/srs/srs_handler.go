@@ -156,6 +156,8 @@ func (h *Handler) submitReview(c fiber.Ctx) error {
 			return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
 		case errors.Is(err, ErrCardNotFound), errors.Is(err, utils.ErrUserNotFound):
 			return c.Status(fiber.StatusNotFound).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		case errors.Is(err, ErrLevelAccessRequired):
+			return c.Status(fiber.StatusForbidden).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
 		case errors.Is(err, ErrCardSuspended):
 			return c.Status(fiber.StatusConflict).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
 		default:
@@ -238,6 +240,9 @@ func (h *Handler) getTopicStatus(c fiber.Ctx) error {
 
 	status, err := h.service.GetTopicStatus(c.Context(), userID, topicID)
 	if err != nil {
+		if errors.Is(err, ErrLevelAccessRequired) {
+			return c.Status(fiber.StatusForbidden).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		}
 		if errors.Is(err, ErrTopicNotFound) || errors.Is(err, utils.ErrUserNotFound) {
 			return c.Status(fiber.StatusNotFound).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
 		}

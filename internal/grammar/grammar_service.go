@@ -78,6 +78,26 @@ func (s *service) ListStudentTopics(ctx context.Context, userID uuid.UUID, f Top
 	if err != nil {
 		return nil, err
 	}
+	allowedByLevel := make(map[uuid.UUID]bool)
+	filtered := make([]TopicSummary, 0, len(topics))
+	for _, t := range topics {
+		if t.levelID == uuid.Nil {
+			filtered = append(filtered, t)
+			continue
+		}
+		allowed, checked := allowedByLevel[t.levelID]
+		if !checked {
+			allowed, err = s.levelAccess.CanAccessLevel(ctx, userID, t.levelID)
+			if err != nil {
+				return nil, err
+			}
+			allowedByLevel[t.levelID] = allowed
+		}
+		if allowed {
+			filtered = append(filtered, t)
+		}
+	}
+	topics = filtered
 	if len(topics) == 0 {
 		return topics, nil
 	}

@@ -101,7 +101,9 @@ func (r *dbRepository) UpsertLessonProgress(ctx context.Context, lessonID, userI
 		FROM lessons ls
 		JOIN modules m ON m.id = ls.module_id
 		JOIN courses c ON c.id = m.course_id
+		JOIN levels l ON l.id = c.level_id
 		WHERE ls.id = $1
+			AND l.is_active = true
 			AND ls.is_published = true
 			AND m.is_published = true
 			AND c.is_published = true
@@ -135,7 +137,9 @@ func (r *dbRepository) UpsertLessonProgress(ctx context.Context, lessonID, userI
 		FROM lessons ls
 		JOIN modules m ON m.id = ls.module_id
 		JOIN courses c ON c.id = m.course_id
+		JOIN levels l ON l.id = c.level_id
 		WHERE ls.id = $2
+			AND l.is_active = true
 			AND ls.is_published = true
 			AND m.is_published = true
 			AND c.is_published = true
@@ -230,8 +234,10 @@ func (r *dbRepository) UpsertModuleProgress(ctx context.Context, courseID, modul
 			)
 			FROM modules m
 			JOIN courses c ON c.id = m.course_id
+			JOIN levels l ON l.id = c.level_id
 			WHERE m.id = $2
 				AND c.id = $1
+				AND l.is_active = true
 				AND m.is_published = true
 				AND c.is_published = true
 		`
@@ -272,8 +278,10 @@ func (r *dbRepository) UpsertModuleProgress(ctx context.Context, courseID, modul
 			now()
 		FROM modules m
 		JOIN courses c ON c.id = m.course_id
+		JOIN levels l ON l.id = c.level_id
 		WHERE m.id = $2
 			AND c.id = $3
+			AND l.is_active = true
 			AND m.is_published = true
 			AND c.is_published = true
 		ON CONFLICT (user_id, module_id) DO UPDATE SET
@@ -342,7 +350,7 @@ func (r *dbRepository) GetCourseDetail(ctx context.Context, courseID, userID uui
 			l.name
 		FROM courses c
 		JOIN levels l ON l.id = c.level_id
-		WHERE c.id = $1 AND c.is_published = true
+		WHERE c.id = $1 AND c.is_published = true AND l.is_active = true
 	`
 
 	var course model.CourseDetail
@@ -383,7 +391,9 @@ func (r *dbRepository) GetLessonDetail(ctx context.Context, lessonID uuid.UUID) 
 		FROM lessons ls
 		JOIN modules m ON m.id = ls.module_id
 		JOIN courses c ON c.id = m.course_id
+		JOIN levels l ON l.id = c.level_id
 		WHERE ls.id = $1
+			AND l.is_active = true
 			AND c.is_published = true
 			AND m.is_published = true
 			AND ls.is_published = true
@@ -412,9 +422,10 @@ func (r *dbRepository) GetLessonDetail(ctx context.Context, lessonID uuid.UUID) 
 
 func (r *dbRepository) ListLessons(ctx context.Context, courseID, userID uuid.UUID) ([]model.ModuleLesson, error) {
 	const courseQuery = `
-		SELECT id
-		FROM courses
-		WHERE id = $1 AND is_published = true
+		SELECT c.id
+		FROM courses c
+		JOIN levels l ON l.id = c.level_id
+		WHERE c.id = $1 AND c.is_published = true AND l.is_active = true
 	`
 
 	if err := r.q.QueryRow(ctx, courseQuery, courseID).Scan(&courseID); err != nil {
@@ -596,7 +607,7 @@ func (r *dbRepository) List(ctx context.Context) ([]model.Course, error) {
 			l.name
 		FROM courses c
 		JOIN levels l ON l.id = c.level_id
-		WHERE c.is_published = true
+		WHERE c.is_published = true AND l.is_active = true
 		ORDER BY l.order_index ASC, c.order_index ASC, c.created_at ASC
 	`
 

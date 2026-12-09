@@ -74,6 +74,7 @@ func (m *mockGrammarRepo) ListStudentTopics(context.Context, TopicFilter) ([]Top
 			Title:       t.Title,
 			Description: t.Description,
 			Level:       t.Level,
+			levelID:     t.LevelID,
 			OrderIndex:  t.OrderIndex,
 			PointCount:  t.PointCount,
 		})
@@ -452,4 +453,37 @@ func TestGrammarPointValidationSanitizationAndRelatedCheck(t *testing.T) {
 	if _, err := deniedSvc.GetStudentPoint(context.Background(), uuid.New(), created.ID); !errors.Is(err, ErrLevelAccessRequired) {
 		t.Fatalf("expected ErrLevelAccessRequired, got %v", err)
 	}
+	if _, err := deniedSvc.GetStudentTopic(context.Background(), uuid.New(), topic.ID); !errors.Is(err, ErrLevelAccessRequired) {
+		t.Fatalf("expected ErrLevelAccessRequired on topic detail, got %v", err)
+	}
+
+	// ListStudentTopics excludes inactive/denied levels while keeping active ones
+	n4Topic, err := svc.CreateTopic(context.Background(), TopicInput{
+		Title:       "Topik N4",
+		Description: "Nonaktif",
+		Level:       "N4",
+		OrderIndex:  2,
+		IsPublished: true,
+	})
+	if err != nil {
+		t.Fatalf("CreateTopic(N4) error = %v", err)
+	}
+	n5ID := repo.levelByCode["N5"]
+	onlyN5 := stubLevelAccessFunc(func(_ context.Context, _, levelID uuid.UUID) (bool, error) {
+		return levelID == n5ID, nil
+	})
+	gatedSvc := NewService(nil, repo, onlyN5)
+	visibleTopics, err := gatedSvc.ListStudentTopics(context.Background(), uuid.New(), TopicFilter{})
+	if err != nil {
+		t.Fatalf("ListStudentTopics error = %v", err)
+	}
+	if len(visibleTopics) != 1 || visibleTopics[0].ID != topic.ID || visibleTopics[0].ID == n4Topic.ID {
+		t.Fatalf("expected only N5 topic, got %+v", visibleTopics)
+	}
+}
+
+type stubLevelAccessFunc func(ctx context.Context, userID, levelID uuid.UUID) (bool, error)
+
+func (f stubLevelAccessFunc) CanAccessLevel(ctx context.Context, userID, levelID uuid.UUID) (bool, error) {
+	return f(ctx, userID, levelID)
 }

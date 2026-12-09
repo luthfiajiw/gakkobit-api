@@ -68,9 +68,10 @@ func (r *dbRepository) GetUserConfig(ctx context.Context, userID uuid.UUID) (Use
 func (r *dbRepository) GetTopicInfo(ctx context.Context, topicID uuid.UUID) (TopicInfo, error) {
 	var info TopicInfo
 	err := r.q.QueryRow(ctx, `
-		SELECT id, level_id, is_active, is_visible
-		FROM kotoba_topics
-		WHERE id = $1
+		SELECT t.id, t.level_id, t.is_active, t.is_visible
+		FROM kotoba_topics t
+		JOIN levels l ON l.id = t.level_id
+		WHERE t.id = $1 AND l.is_active = true
 	`, topicID).Scan(&info.ID, &info.LevelID, &info.IsActive, &info.IsVisible)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -122,8 +123,10 @@ func (r *dbRepository) EnrollKanjiSet(ctx context.Context, userID, setID uuid.UU
 		INSERT INTO srs_cards (user_id, item_type, item_id, source_type, source_id)
 		SELECT $1, 'kanji', k.id, 'kanji_set', $2
 		FROM kanji k
+		JOIN levels l ON l.id = k.level_id
 		WHERE k.id = ANY($3::uuid[])
 		  AND k.is_published = true
+		  AND l.is_active = true
 		ON CONFLICT (user_id, item_type, item_id) DO NOTHING
 	`, userID, setID, idStrings)
 	return err
@@ -156,9 +159,10 @@ func (r *dbRepository) GetKanjiSetStatus(ctx context.Context, userID, setID uuid
 			COUNT(*) FILTER (WHERE c.introduced_at IS NOT NULL AND c.state IN (1, 3))::int AS learning_cards,
 			COUNT(*) FILTER (WHERE c.state = 2 AND c.stability < $4)::int AS review_cards,
 			COUNT(*) FILTER (WHERE c.state = 2 AND c.stability >= $4)::int AS mastered_cards,
-			COUNT(*) FILTER (WHERE k.is_published AND c.introduced_at IS NOT NULL AND c.due_at < $3)::int AS due_cards
+			COUNT(*) FILTER (WHERE k.is_published AND kl.is_active AND c.introduced_at IS NOT NULL AND c.due_at < $3)::int AS due_cards
 		FROM srs_cards c
 		JOIN kanji k ON k.id = c.item_id
+		JOIN levels kl ON kl.id = k.level_id
 		WHERE c.user_id = $1
 		  AND c.item_type = 'kanji'
 		  AND c.source_type = 'kanji_set'
@@ -201,10 +205,12 @@ func (r *dbRepository) EnrollGrammarTopic(ctx context.Context, userID, topicID u
 		SELECT $1, 'grammar', gp.id, 'grammar_topic', $2
 		FROM grammar_points gp
 		JOIN grammar_topics gt ON gt.id = gp.topic_id
+		JOIN levels l ON l.id = gp.level_id
 		WHERE gp.id = ANY($3::uuid[])
 		  AND gp.topic_id = $2
 		  AND gp.is_published = true
 		  AND gt.is_published = true
+		  AND l.is_active = true
 		ON CONFLICT (user_id, item_type, item_id) DO NOTHING
 	`, userID, topicID, idStrings)
 	return err
@@ -237,10 +243,11 @@ func (r *dbRepository) GetGrammarTopicStatus(ctx context.Context, userID, topicI
 			COUNT(*) FILTER (WHERE c.introduced_at IS NOT NULL AND c.state IN (1, 3))::int AS learning_cards,
 			COUNT(*) FILTER (WHERE c.state = 2 AND c.stability < $4)::int AS review_cards,
 			COUNT(*) FILTER (WHERE c.state = 2 AND c.stability >= $4)::int AS mastered_cards,
-			COUNT(*) FILTER (WHERE gp.is_published AND gt.is_published AND c.introduced_at IS NOT NULL AND c.due_at < $3)::int AS due_cards
+			COUNT(*) FILTER (WHERE gp.is_published AND gt.is_published AND gl.is_active AND c.introduced_at IS NOT NULL AND c.due_at < $3)::int AS due_cards
 		FROM srs_cards c
 		JOIN grammar_points gp ON gp.id = c.item_id
 		JOIN grammar_topics gt ON gt.id = gp.topic_id
+		JOIN levels gl ON gl.id = gp.level_id
 		WHERE c.user_id = $1
 		  AND c.item_type = 'grammar'
 		  AND c.source_type = 'grammar_topic'
@@ -298,9 +305,10 @@ func (r *dbRepository) GetTopicStatus(ctx context.Context, userID, topicID uuid.
 			COUNT(*) FILTER (WHERE c.introduced_at IS NOT NULL AND c.state IN (1, 3))::int AS learning_cards,
 			COUNT(*) FILTER (WHERE c.state = 2 AND c.stability < $4)::int AS review_cards,
 			COUNT(*) FILTER (WHERE c.state = 2 AND c.stability >= $4)::int AS mastered_cards,
-			COUNT(*) FILTER (WHERE t.is_active AND t.is_visible AND c.introduced_at IS NOT NULL AND c.due_at < $3)::int AS due_cards
+			COUNT(*) FILTER (WHERE t.is_active AND t.is_visible AND l.is_active AND c.introduced_at IS NOT NULL AND c.due_at < $3)::int AS due_cards
 		FROM srs_cards c
 		JOIN kotoba_topics t ON t.id = c.source_id
+		JOIN levels l ON l.id = t.level_id
 		WHERE c.user_id = $1
 		  AND c.item_type = 'vocabulary'
 		  AND c.source_type = 'kotoba_topic'
@@ -326,26 +334,29 @@ func (r *dbRepository) GetSummary(ctx context.Context, userID uuid.UUID, dayStar
 	err := r.q.QueryRow(ctx, `
 		SELECT
 			COUNT(*) FILTER (WHERE (
-				(c.item_type = 'vocabulary' AND t.is_active AND t.is_visible)
-				OR (c.item_type = 'kanji' AND k.is_published)
-				OR (c.item_type = 'grammar' AND gp.is_published AND gt.is_published)
+				(c.item_type = 'vocabulary' AND t.is_active AND t.is_visible AND COALESCE(vl.is_active, false))
+				OR (c.item_type = 'kanji' AND k.is_published AND COALESCE(kl.is_active, false))
+				OR (c.item_type = 'grammar' AND gp.is_published AND gt.is_published AND COALESCE(gl.is_active, false))
 			) AND c.introduced_at IS NOT NULL AND c.due_at < $3)::int AS due_count,
 			COUNT(*) FILTER (WHERE (
-				(c.item_type = 'vocabulary' AND t.is_active AND t.is_visible)
-				OR (c.item_type = 'kanji' AND k.is_published)
-				OR (c.item_type = 'grammar' AND gp.is_published AND gt.is_published)
+				(c.item_type = 'vocabulary' AND t.is_active AND t.is_visible AND COALESCE(vl.is_active, false))
+				OR (c.item_type = 'kanji' AND k.is_published AND COALESCE(kl.is_active, false))
+				OR (c.item_type = 'grammar' AND gp.is_published AND gt.is_published AND COALESCE(gl.is_active, false))
 			) AND c.introduced_at IS NULL)::int AS unintroduced_count,
 			COUNT(*) FILTER (WHERE c.introduced_at >= $2 AND c.introduced_at < $3)::int AS new_introduced_today,
 			COUNT(*) FILTER (WHERE (
-				(c.item_type = 'vocabulary' AND t.is_active AND t.is_visible)
-				OR (c.item_type = 'kanji' AND k.is_published)
-				OR (c.item_type = 'grammar' AND gp.is_published AND gt.is_published)
+				(c.item_type = 'vocabulary' AND t.is_active AND t.is_visible AND COALESCE(vl.is_active, false))
+				OR (c.item_type = 'kanji' AND k.is_published AND COALESCE(kl.is_active, false))
+				OR (c.item_type = 'grammar' AND gp.is_published AND gt.is_published AND COALESCE(gl.is_active, false))
 			))::int AS total_cards
 		FROM srs_cards c
 		LEFT JOIN kotoba_topics t ON c.source_type = 'kotoba_topic' AND t.id = c.source_id
+		LEFT JOIN levels vl ON vl.id = t.level_id
 		LEFT JOIN kanji k ON c.item_type = 'kanji' AND k.id = c.item_id
+		LEFT JOIN levels kl ON kl.id = k.level_id
 		LEFT JOIN grammar_points gp ON c.item_type = 'grammar' AND gp.id = c.item_id
 		LEFT JOIN grammar_topics gt ON gt.id = gp.topic_id
+		LEFT JOIN levels gl ON gl.id = gp.level_id
 		WHERE c.user_id = $1
 	`, userID, dayStartUTC, dayEndUTC).Scan(&dueCount, &unintroducedCount, &newIntroducedToday, &totalCards)
 	if err != nil {
@@ -356,12 +367,24 @@ func (r *dbRepository) GetSummary(ctx context.Context, userID uuid.UUID, dayStar
 		SELECT COUNT(*)::int
 		FROM srs_enrollments e
 		LEFT JOIN kotoba_topics t ON e.source_type = 'kotoba_topic' AND t.id = e.source_id
+		LEFT JOIN levels vl ON vl.id = t.level_id
 		LEFT JOIN grammar_topics gt ON e.source_type = 'grammar_topic' AND gt.id = e.source_id
+		LEFT JOIN levels gl ON gl.id = gt.level_id
 		WHERE e.user_id = $1
 		  AND (
-			(e.source_type = 'kotoba_topic' AND t.is_active AND t.is_visible)
-			OR (e.source_type = 'kanji_set')
-			OR (e.source_type = 'grammar_topic' AND gt.is_published)
+			(e.source_type = 'kotoba_topic' AND t.is_active AND t.is_visible AND COALESCE(vl.is_active, false))
+			OR (e.source_type = 'kanji_set' AND EXISTS (
+				SELECT 1
+				FROM srs_cards sc
+				JOIN kanji k ON k.id = sc.item_id
+				JOIN levels kl ON kl.id = k.level_id
+				WHERE sc.user_id = e.user_id
+				  AND sc.source_type = 'kanji_set'
+				  AND sc.source_id = e.source_id
+				  AND k.is_published
+				  AND kl.is_active
+			))
+			OR (e.source_type = 'grammar_topic' AND gt.is_published AND COALESCE(gl.is_active, false))
 		  )
 	`, userID).Scan(&enrolledTopicsCount)
 	if err != nil {
@@ -563,6 +586,7 @@ func (r *dbRepository) loadKanjiCardExamples(ctx context.Context, kanjiID uuid.U
 		JOIN levels l ON l.id = t.level_id
 		WHERE t.is_active = true
 		  AND t.is_visible = true
+		  AND l.is_active = true
 		  AND POSITION($1 IN v.kanji) > 0
 		ORDER BY
 			CASE WHEN $2::uuid IS NOT NULL AND t.level_id = $2 THEN 0 ELSE 1 END ASC,
@@ -670,9 +694,9 @@ func (r *dbRepository) GetSessionCards(ctx context.Context, userID uuid.UUID, da
 
 	const activeCardFilter = `
 		AND (
-			(c.item_type = 'vocabulary' AND t.is_active AND t.is_visible AND v.id IS NOT NULL)
-			OR (c.item_type = 'kanji' AND k.is_published AND k.id IS NOT NULL)
-			OR (c.item_type = 'grammar' AND gp.is_published AND gt.is_published AND gp.id IS NOT NULL)
+			(c.item_type = 'vocabulary' AND t.is_active AND t.is_visible AND COALESCE(vl.is_active, false) AND v.id IS NOT NULL)
+			OR (c.item_type = 'kanji' AND k.is_published AND COALESCE(kl.is_active, false) AND k.id IS NOT NULL)
+			OR (c.item_type = 'grammar' AND gp.is_published AND gt.is_published AND COALESCE(gl.is_active, false) AND gp.id IS NOT NULL)
 		)
 	`
 
@@ -808,16 +832,17 @@ func (r *dbRepository) LockCardForReview(ctx context.Context, userID uuid.UUID, 
 			c.item_id,
 			c.source_type::text,
 			c.source_id,
+			COALESCE(t.level_id, k.level_id, gp.level_id, '00000000-0000-0000-0000-000000000000'::uuid) AS level_id,
 			CASE
-				WHEN c.source_type = 'kotoba_topic' THEN COALESCE(t.is_active, false)
-				WHEN c.item_type = 'kanji' THEN COALESCE(k.is_published, false)
-				WHEN c.item_type = 'grammar' THEN COALESCE(gp.is_published AND gt.is_published, false)
+				WHEN c.source_type = 'kotoba_topic' THEN COALESCE(t.is_active AND vl.is_active, false)
+				WHEN c.item_type = 'kanji' THEN COALESCE(k.is_published AND kl.is_active, false)
+				WHEN c.item_type = 'grammar' THEN COALESCE(gp.is_published AND gt.is_published AND gl.is_active, false)
 				ELSE true
 			END AS source_active,
 			CASE
-				WHEN c.source_type = 'kotoba_topic' THEN COALESCE(t.is_visible, false)
-				WHEN c.item_type = 'kanji' THEN COALESCE(k.is_published, false)
-				WHEN c.item_type = 'grammar' THEN COALESCE(gp.is_published AND gt.is_published, false)
+				WHEN c.source_type = 'kotoba_topic' THEN COALESCE(t.is_visible AND vl.is_active, false)
+				WHEN c.item_type = 'kanji' THEN COALESCE(k.is_published AND kl.is_active, false)
+				WHEN c.item_type = 'grammar' THEN COALESCE(gp.is_published AND gt.is_published AND gl.is_active, false)
 				ELSE true
 			END AS source_visible,
 			c.introduced_at,
@@ -832,9 +857,12 @@ func (r *dbRepository) LockCardForReview(ctx context.Context, userID uuid.UUID, 
 			c.last_review_at
 		FROM srs_cards c
 		LEFT JOIN kotoba_topics t ON c.source_type = 'kotoba_topic' AND t.id = c.source_id
+		LEFT JOIN levels vl ON vl.id = t.level_id
 		LEFT JOIN kanji k ON c.item_type = 'kanji' AND k.id = c.item_id
+		LEFT JOIN levels kl ON kl.id = k.level_id
 		LEFT JOIN grammar_points gp ON c.item_type = 'grammar' AND gp.id = c.item_id
 		LEFT JOIN grammar_topics gt ON gt.id = gp.topic_id
+		LEFT JOIN levels gl ON gl.id = gp.level_id
 		WHERE c.user_id = $1 AND c.item_type = $2::srs_item_type AND c.item_id = $3
 		FOR UPDATE OF c
 	`, userID, string(itemType), itemID).Scan(
@@ -843,6 +871,7 @@ func (r *dbRepository) LockCardForReview(ctx context.Context, userID uuid.UUID, 
 		&card.ItemID,
 		&sourceTypeRaw,
 		&card.SourceID,
+		&card.LevelID,
 		&card.SourceActive,
 		&card.SourceVisible,
 		&card.IntroducedAt,
@@ -939,14 +968,15 @@ func (r *dbRepository) GetMasteryByLevel(ctx context.Context, userID uuid.UUID) 
 			COUNT(c.item_id) FILTER (
 				WHERE c.state = 2 AND c.stability >= $2
 			)::int AS mastered_vocab
-		FROM jlpt j
-		LEFT JOIN levels l ON l.code = j.code
+		FROM levels l
+		JOIN jlpt j ON j.code = l.code
 		LEFT JOIN kotoba_topics t ON t.level_id = l.id AND t.is_active AND t.is_visible
 		LEFT JOIN kotoba_vocabularies v ON v.topic_id = t.id
 		LEFT JOIN srs_cards c
 			ON c.item_type = 'vocabulary'
 		   AND c.item_id = v.id
 		   AND c.user_id = $1
+		WHERE l.is_active = true
 		GROUP BY j.code, j.ord
 		ORDER BY j.ord ASC
 	`, userID, MasteryStabilityDays)

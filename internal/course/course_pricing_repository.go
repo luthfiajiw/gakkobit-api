@@ -15,7 +15,7 @@ type PricingRepository interface {
 }
 
 func (r *dbRepository) PricingPlans(ctx context.Context) ([]model.PricingPlan, error) {
-	items, err := r.rows(ctx, `SELECT to_jsonb(t) FROM public.levels t ORDER BY order_index`)
+	items, err := r.rows(ctx, `SELECT to_jsonb(t) FROM public.levels t WHERE t.is_active = true ORDER BY order_index`)
 	if err != nil {
 		return nil, err
 	}
@@ -33,7 +33,7 @@ func (r *dbRepository) PricingPlans(ctx context.Context) ([]model.PricingPlan, e
 
 func (r *dbRepository) PricingPlanByCode(ctx context.Context, code string) (model.PricingPlan, error) {
 	var raw json.RawMessage
-	err := r.QueryRow(ctx, `SELECT to_jsonb(t) FROM public.levels t WHERE UPPER(code) = UPPER($1)`, code).Scan(&raw)
+	err := r.QueryRow(ctx, `SELECT to_jsonb(t) FROM public.levels t WHERE UPPER(code) = UPPER($1) AND t.is_active = true`, code).Scan(&raw)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return model.PricingPlan{}, notFoundMessage("level tidak ditemukan")
@@ -77,6 +77,7 @@ func (r *dbRepository) PricingModulesByLevelCode(ctx context.Context, code strin
 		JOIN public.levels lv ON lv.id = c.level_id
 		LEFT JOIN public.lessons l ON l.module_id = m.id
 		WHERE UPPER(lv.code) = UPPER($1)
+		  AND lv.is_active = true
 		  AND c.is_published AND c.archived_at IS NULL
 		  AND m.is_published AND m.archived_at IS NULL
 		GROUP BY m.id, c.order_index

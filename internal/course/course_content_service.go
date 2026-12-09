@@ -25,6 +25,7 @@ type ContentService interface {
 	UpdateAdminLevel(context.Context, uuid.UUID, model.LevelInput) (model.LevelResponse, error)
 	DeleteAdminLevel(context.Context, uuid.UUID) (model.StatusResponse, error)
 	UpdateAdminLevelPrice(context.Context, uuid.UUID, model.UpdateLevelPriceRequest) (model.LevelResponse, error)
+	UpdateAdminLevelStatus(context.Context, uuid.UUID, model.UpdateLevelStatusRequest) (model.LevelResponse, error)
 	PreviewLessonContent(context.Context, json.RawMessage) (model.PreviewResponse, error)
 	ListAdminContent(context.Context, string) (model.ContentListResponse, error)
 	ListAdminContentPaginated(context.Context, string, model.AdminListFilter) (model.ContentListResponse, error)
@@ -81,7 +82,12 @@ func (s *service) AdminLevelsPaginated(ctx context.Context, filter model.AdminLi
 }
 
 func (s *service) PublicLevels(ctx context.Context) (model.LevelsResponse, error) {
-	return s.AdminLevels(ctx)
+	items, err := s.repository.ActiveLevels(ctx)
+	if err != nil {
+		return model.LevelsResponse{}, err
+	}
+	meta := utils.BuildPaginationMeta(utils.PaginationParams{Paginated: false}, len(items))
+	return model.LevelsResponse{Success: true, Data: items, Meta: &meta}, nil
 }
 
 func validateLevelInput(req model.LevelInput) (model.LevelInput, error) {
@@ -182,6 +188,17 @@ func (s *service) UpdateAdminLevelPrice(ctx context.Context, id uuid.UUID, req m
 		return model.LevelResponse{}, inputMessage("harga level harus antara 0 dan 100000000")
 	}
 	item, err := s.repository.UpdateLevelPrice(ctx, id, int32(*req.Price))
+	if err != nil {
+		return model.LevelResponse{}, err
+	}
+	return model.LevelResponse{Success: true, Data: item}, nil
+}
+
+func (s *service) UpdateAdminLevelStatus(ctx context.Context, id uuid.UUID, req model.UpdateLevelStatusRequest) (model.LevelResponse, error) {
+	if req.IsActive == nil {
+		return model.LevelResponse{}, inputMessage("status aktif level harus diisi")
+	}
+	item, err := s.repository.UpdateLevelStatus(ctx, id, *req.IsActive)
 	if err != nil {
 		return model.LevelResponse{}, err
 	}

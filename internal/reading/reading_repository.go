@@ -210,6 +210,7 @@ func (r *dbRepository) ListStudentPaginated(ctx context.Context, userID uuid.UUI
 		FROM readings r
 		JOIN levels l ON l.id = r.level_id
 		WHERE r.is_published = true
+		  AND l.is_active = true
 		  AND ($1 = '' OR l.code = $1)
 		  AND ($2 = '' OR strpos(lower(r.title || ' ' || r.body_raw), lower($2)) > 0)
 	`
@@ -303,7 +304,7 @@ func (r *dbRepository) GetStudentDetail(ctx context.Context, userID uuid.UUID, l
 			r.updated_at
 		FROM readings r
 		JOIN levels l ON l.id = r.level_id
-		WHERE r.id = $3 AND r.is_published = true
+		WHERE r.id = $3 AND r.is_published = true AND l.is_active = true
 	`, userID, dayStr, id).Scan(
 		&detail.ID, &detail.Title, &detail.Level, &levelID, &detail.OrderIndex,
 		&detail.BodyRaw, &annotationRaw, &translationsRaw,

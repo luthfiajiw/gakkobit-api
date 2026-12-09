@@ -5,11 +5,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type memoryStorage struct {
@@ -248,5 +250,63 @@ func TestUnavailableTopicChecksAccessFirst(t *testing.T) {
 	svc := NewService(nil, repo, storage, "covers")
 	if _, err := svc.Detail(context.Background(), uuid.New(), false); !errors.Is(err, ErrNotFound) {
 		t.Fatal("access must be checked before presenting")
+	}
+}
+
+type kotobaSpyRow struct {
+	err error
+}
+
+func (r kotobaSpyRow) Scan(...any) error { return r.err }
+
+type kotobaSpyRows struct {
+	pgx.Rows
+}
+
+func (kotobaSpyRows) Close()        {}
+func (kotobaSpyRows) Err() error    { return nil }
+func (kotobaSpyRows) Next() bool    { return false }
+
+type kotobaSpyQuerier struct {
+	queries []string
+}
+
+func (q *kotobaSpyQuerier) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
+func (q *kotobaSpyQuerier) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+	q.queries = append(q.queries, sql)
+	return kotobaSpyRows{}, nil
+}
+func (q *kotobaSpyQuerier) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+	q.queries = append(q.queries, sql)
+	return kotobaSpyRow{err: pgx.ErrNoRows}
+}
+
+func TestRepositoryEnforcesLevelIsActiveForNonAdminOnly(t *testing.T) {
+	spy := &kotobaSpyQuerier{}
+	repo := &dbRepository{q: spy}
+	ctx := context.Background()
+
+	if _, _, err := repo.ListPaginated(ctx, Filter{Sort: "order"}, false); err != nil {
+		t.Fatalf("student ListPaginated error = %v", err)
+	}
+	if _, _, err := repo.ListPaginated(ctx, Filter{Sort: "order"}, true); err != nil {
+		t.Fatalf("admin ListPaginated error = %v", err)
+	}
+	if _, err := repo.Get(ctx, uuid.New(), false); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("student Get expected ErrNotFound, got %v", err)
+	}
+	if _, err := repo.Get(ctx, uuid.New(), true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin Get expected ErrNotFound, got %v", err)
+	}
+
+	if len(spy.queries) != 4 {
+		t.Fatalf("expected 4 SQL queries, got %d", len(spy.queries))
+	}
+	for i, sql := range spy.queries {
+		if !strings.Contains(sql, "l.is_active") {
+			t.Fatalf("query[%d] missing l.is_active check for ($1/$2 OR ...): %s", i, sql)
+		}
 	}
 }

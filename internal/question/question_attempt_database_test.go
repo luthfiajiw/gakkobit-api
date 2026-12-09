@@ -12,9 +12,10 @@ import (
 )
 
 func TestAttemptAnswerKeyDisclosureDatabase(t *testing.T) {
-	pool := testdb.New(t, 13)
+	pool := testdb.New(t, 30)
 	ctx := context.Background()
 	user, _, _, _ := testdb.Fixture(t, pool)
+	testdb.Migrate(t, pool, 31, "up")
 	repo := NewRepository(pool)
 
 	exec := func(sql string, args ...any) {
@@ -128,12 +129,32 @@ func TestAttemptAnswerKeyDisclosureDatabase(t *testing.T) {
 
 		_ = repo.AbandonAttempt(ctx, examSetID, attempt.ID, user)
 	})
+
+	t.Run("inactive level hides question sets and blocks attempts", func(t *testing.T) {
+		exec(`UPDATE levels SET is_active = false`)
+		defer exec(`UPDATE levels SET is_active = true`)
+
+		if _, err := repo.ListQuestionSets(ctx, lessonID, user); !errors.Is(err, utils.ErrLessonNotFound) {
+			t.Fatalf("expected ErrLessonNotFound for inactive level, got %v", err)
+		}
+		if _, err := repo.GetQuestionSetDetail(ctx, practiceSetID, user); !errors.Is(err, utils.ErrQuestionSetNotFound) {
+			t.Fatalf("expected ErrQuestionSetNotFound for inactive level, got %v", err)
+		}
+		if _, err := repo.StartAttempt(ctx, practiceSetID, user); !errors.Is(err, utils.ErrQuestionSetNotFound) {
+			t.Fatalf("expected ErrQuestionSetNotFound in StartAttempt for inactive level, got %v", err)
+		}
+		exams, err := repo.ListModuleExams(ctx, moduleID, user)
+		if err != nil || len(exams) != 0 {
+			t.Fatalf("expected 0 module exams for inactive level, got %d err=%v", len(exams), err)
+		}
+	})
 }
 
 func TestPracticeAttemptModuleProgressSyncDatabase(t *testing.T) {
-	pool := testdb.New(t, 20)
+	pool := testdb.New(t, 30)
 	ctx := context.Background()
 	user, _, _, _ := testdb.Fixture(t, pool)
+	testdb.Migrate(t, pool, 31, "up")
 	repo := NewRepository(pool)
 
 	exec := func(sql string, args ...any) {

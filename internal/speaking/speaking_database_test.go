@@ -24,7 +24,7 @@ func execSQL(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 }
 
 func TestSpeakingMigration30AndLearningProgressEndToEnd(t *testing.T) {
-	pool := testdb.New(t, 30)
+	pool := testdb.New(t, 31)
 	ctx := context.Background()
 
 	userID := uuid.New()

@@ -23,7 +23,7 @@ func execSQL(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 }
 
 func TestReadingMigration28AndDatabaseEndToEnd(t *testing.T) {
-	pool := testdb.New(t, 28)
+	pool := testdb.New(t, 31)
 	ctx := context.Background()
 
 	userID := uuid.New()

@@ -18,12 +18,14 @@ import (
 type ContentRepository interface {
 	Catalog(context.Context, *uuid.UUID) (model.CatalogData, error)
 	Levels(context.Context) ([]model.Level, error)
+	ActiveLevels(context.Context) ([]model.Level, error)
 	LevelsPaginated(context.Context, model.AdminListFilter) ([]model.Level, int, error)
 	Level(context.Context, uuid.UUID) (model.Level, error)
 	CreateLevel(context.Context, uuid.UUID, model.LevelInput) (model.Level, error)
 	UpdateLevel(context.Context, uuid.UUID, model.LevelInput) (model.Level, error)
 	DeleteLevel(context.Context, uuid.UUID) error
 	UpdateLevelPrice(context.Context, uuid.UUID, int32) (model.Level, error)
+	UpdateLevelStatus(context.Context, uuid.UUID, bool) (model.Level, error)
 	ListContent(context.Context, string) ([]json.RawMessage, error)
 	ListContentPaginated(context.Context, string, model.AdminListFilter) ([]json.RawMessage, int, error)
 	Content(context.Context, string, uuid.UUID) (json.RawMessage, error)
@@ -362,11 +364,18 @@ func (r *dbRepository) Catalog(ctx context.Context, courseID *uuid.UUID) (model.
 	return data, nil
 }
 
-func (r *dbRepository) Levels(ctx context.Context) ([]model.Level, error) {
-	items, err := r.rows(ctx, `SELECT to_jsonb(t) FROM public.levels t ORDER BY order_index`)
-	if err != nil {
-		return nil, err
+func decodeLevel(raw json.RawMessage) (model.Level, error) {
+	var item model.Level
+	if err := json.Unmarshal(raw, &item); err != nil {
+		return model.Level{}, err
 	}
+	if item.Points == nil {
+		item.Points = []string{}
+	}
+	return item, nil
+}
+
+func decodeLevels(items []json.RawMessage) ([]model.Level, error) {
 	levels, err := decodeRecords[model.Level](items)
 	if err != nil {
 		return nil, err
@@ -377,6 +386,22 @@ func (r *dbRepository) Levels(ctx context.Context) ([]model.Level, error) {
 		}
 	}
 	return levels, nil
+}
+
+func (r *dbRepository) queryLevels(ctx context.Context, where string) ([]model.Level, error) {
+	items, err := r.rows(ctx, `SELECT to_jsonb(t) FROM public.levels t `+where+` ORDER BY order_index`)
+	if err != nil {
+		return nil, err
+	}
+	return decodeLevels(items)
+}
+
+func (r *dbRepository) Levels(ctx context.Context) ([]model.Level, error) {
+	return r.queryLevels(ctx, "")
+}
+
+func (r *dbRepository) ActiveLevels(ctx context.Context) ([]model.Level, error) {
+	return r.queryLevels(ctx, "WHERE t.is_active = true")
 }
 
 func (r *dbRepository) LevelsPaginated(ctx context.Context, filter model.AdminListFilter) ([]model.Level, int, error) {
@@ -397,6 +422,13 @@ func (r *dbRepository) LevelsPaginated(ctx context.Context, filter model.AdminLi
 		whereClauses = append(whereClauses, "price > 0")
 	}
 
+	switch strings.ToLower(filter.Status) {
+	case "active":
+		whereClauses = append(whereClauses, "is_active = true")
+	case "inactive":
+		whereClauses = append(whereClauses, "is_active = false")
+	}
+
 	whereSQL := ""
 	if len(whereClauses) > 0 {
 		whereSQL = " WHERE " + strings.Join(whereClauses, " AND ")
@@ -415,14 +447,9 @@ func (r *dbRepository) LevelsPaginated(ctx context.Context, filter model.AdminLi
 	if err != nil {
 		return nil, 0, err
 	}
-	levels, err := decodeRecords[model.Level](items)
+	levels, err := decodeLevels(items)
 	if err != nil {
 		return nil, 0, err
-	}
-	for i := range levels {
-		if levels[i].Points == nil {
-			levels[i].Points = []string{}
-		}
 	}
 	return levels, total, nil
 }
@@ -436,14 +463,7 @@ func (r *dbRepository) Level(ctx context.Context, id uuid.UUID) (model.Level, er
 		}
 		return model.Level{}, err
 	}
-	var item model.Level
-	if err := json.Unmarshal(raw, &item); err != nil {
-		return model.Level{}, err
-	}
-	if item.Points == nil {
-		item.Points = []string{}
-	}
-	return item, nil
+	return decodeLevel(raw)
 }
 
 func (r *dbRepository) CreateLevel(ctx context.Context, id uuid.UUID, input model.LevelInput) (model.Level, error) {
@@ -455,11 +475,15 @@ func (r *dbRepository) CreateLevel(ctx context.Context, id uuid.UUID, input mode
 	if err != nil {
 		return model.Level{}, err
 	}
+	isActive := false
+	if input.IsActive != nil {
+		isActive = *input.IsActive
+	}
 	var raw json.RawMessage
 	err = r.QueryRow(
 		ctx,
-		`INSERT INTO public.levels (id, code, name, tag, description, order_index, price, points)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+		`INSERT INTO public.levels (id, code, name, tag, description, order_index, price, points, is_active)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
 		RETURNING to_jsonb(levels.*)`,
 		id,
 		input.Code,
@@ -469,6 +493,7 @@ func (r *dbRepository) CreateLevel(ctx context.Context, id uuid.UUID, input mode
 		*input.OrderIndex,
 		*input.Price,
 		string(rawPoints),
+		isActive,
 	).Scan(&raw)
 	if err != nil {
 		if errors.Is(err, ErrConflict) {
@@ -476,14 +501,7 @@ func (r *dbRepository) CreateLevel(ctx context.Context, id uuid.UUID, input mode
 		}
 		return model.Level{}, err
 	}
-	var item model.Level
-	if err := json.Unmarshal(raw, &item); err != nil {
-		return model.Level{}, err
-	}
-	if item.Points == nil {
-		item.Points = []string{}
-	}
-	return item, nil
+	return decodeLevel(raw)
 }
 
 func (r *dbRepository) UpdateLevel(ctx context.Context, id uuid.UUID, input model.LevelInput) (model.Level, error) {
@@ -499,7 +517,8 @@ func (r *dbRepository) UpdateLevel(ctx context.Context, id uuid.UUID, input mode
 	err = r.QueryRow(
 		ctx,
 		`UPDATE public.levels
-		SET code = $2, name = $3, tag = $4, description = $5, order_index = $6, price = $7, points = $8::jsonb, updated_at = now()
+		SET code = $2, name = $3, tag = $4, description = $5, order_index = $6, price = $7, points = $8::jsonb,
+			is_active = COALESCE($9, is_active), updated_at = now()
 		WHERE id = $1
 		RETURNING to_jsonb(levels.*)`,
 		id,
@@ -510,6 +529,7 @@ func (r *dbRepository) UpdateLevel(ctx context.Context, id uuid.UUID, input mode
 		*input.OrderIndex,
 		*input.Price,
 		string(rawPoints),
+		input.IsActive,
 	).Scan(&raw)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -520,14 +540,7 @@ func (r *dbRepository) UpdateLevel(ctx context.Context, id uuid.UUID, input mode
 		}
 		return model.Level{}, err
 	}
-	var item model.Level
-	if err := json.Unmarshal(raw, &item); err != nil {
-		return model.Level{}, err
-	}
-	if item.Points == nil {
-		item.Points = []string{}
-	}
-	return item, nil
+	return decodeLevel(raw)
 }
 
 func (r *dbRepository) DeleteLevel(ctx context.Context, id uuid.UUID) error {
@@ -545,12 +558,20 @@ func (r *dbRepository) DeleteLevel(ctx context.Context, id uuid.UUID) error {
 }
 
 func (r *dbRepository) UpdateLevelPrice(ctx context.Context, id uuid.UUID, price int32) (model.Level, error) {
+	return r.updateLevelColumn(ctx, id, `price = $2`, price)
+}
+
+func (r *dbRepository) UpdateLevelStatus(ctx context.Context, id uuid.UUID, isActive bool) (model.Level, error) {
+	return r.updateLevelColumn(ctx, id, `is_active = $2`, isActive)
+}
+
+func (r *dbRepository) updateLevelColumn(ctx context.Context, id uuid.UUID, assignment string, value any) (model.Level, error) {
 	var raw json.RawMessage
 	err := r.QueryRow(
 		ctx,
-		`UPDATE public.levels SET price = $2, updated_at = now() WHERE id = $1 RETURNING to_jsonb(levels.*)`,
+		fmt.Sprintf(`UPDATE public.levels SET %s, updated_at = now() WHERE id = $1 RETURNING to_jsonb(levels.*)`, assignment),
 		id,
-		price,
+		value,
 	).Scan(&raw)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -558,14 +579,7 @@ func (r *dbRepository) UpdateLevelPrice(ctx context.Context, id uuid.UUID, price
 		}
 		return model.Level{}, err
 	}
-	var item model.Level
-	if err := json.Unmarshal(raw, &item); err != nil {
-		return model.Level{}, err
-	}
-	if item.Points == nil {
-		item.Points = []string{}
-	}
-	return item, nil
+	return decodeLevel(raw)
 }
 
 func (r *dbRepository) SaveCore(ctx context.Context, kind string, id uuid.UUID, v model.CoreInput, create bool) error {

@@ -19,14 +19,16 @@ import (
 
 type contentHandlerServiceStub struct {
 	Service
-	list            func(context.Context, string) (model.ContentListResponse, error)
-	listPaginated   func(context.Context, string, model.AdminListFilter) (model.ContentListResponse, error)
-	levelsPaginated func(context.Context, model.AdminListFilter) (model.LevelsResponse, error)
-	create          func(context.Context, string, model.CoreInput) (model.CreateResponse, error)
-	levelDetail     func(context.Context, uuid.UUID) (model.LevelResponse, error)
-	createLevel     func(context.Context, model.LevelInput) (model.LevelResponse, error)
-	updateLevel     func(context.Context, uuid.UUID, model.LevelInput) (model.LevelResponse, error)
-	deleteLevel     func(context.Context, uuid.UUID) (model.StatusResponse, error)
+	list              func(context.Context, string) (model.ContentListResponse, error)
+	listPaginated     func(context.Context, string, model.AdminListFilter) (model.ContentListResponse, error)
+	levelsPaginated   func(context.Context, model.AdminListFilter) (model.LevelsResponse, error)
+	publicLevels      func(context.Context) (model.LevelsResponse, error)
+	create            func(context.Context, string, model.CoreInput) (model.CreateResponse, error)
+	levelDetail       func(context.Context, uuid.UUID) (model.LevelResponse, error)
+	createLevel       func(context.Context, model.LevelInput) (model.LevelResponse, error)
+	updateLevel       func(context.Context, uuid.UUID, model.LevelInput) (model.LevelResponse, error)
+	updateLevelStatus func(context.Context, uuid.UUID, model.UpdateLevelStatusRequest) (model.LevelResponse, error)
+	deleteLevel       func(context.Context, uuid.UUID) (model.StatusResponse, error)
 }
 
 func (s *contentHandlerServiceStub) ListAdminContent(c context.Context, k string) (model.ContentListResponse, error) {
@@ -46,6 +48,13 @@ func (s *contentHandlerServiceStub) ListAdminContentPaginated(c context.Context,
 func (s *contentHandlerServiceStub) AdminLevelsPaginated(c context.Context, filter model.AdminListFilter) (model.LevelsResponse, error) {
 	if s.levelsPaginated != nil {
 		return s.levelsPaginated(c, filter)
+	}
+	return model.LevelsResponse{}, nil
+}
+
+func (s *contentHandlerServiceStub) PublicLevels(c context.Context) (model.LevelsResponse, error) {
+	if s.publicLevels != nil {
+		return s.publicLevels(c)
 	}
 	return model.LevelsResponse{}, nil
 }
@@ -71,6 +80,13 @@ func (s *contentHandlerServiceStub) CreateAdminLevel(c context.Context, in model
 func (s *contentHandlerServiceStub) UpdateAdminLevel(c context.Context, id uuid.UUID, in model.LevelInput) (model.LevelResponse, error) {
 	if s.updateLevel != nil {
 		return s.updateLevel(c, id, in)
+	}
+	return model.LevelResponse{}, nil
+}
+
+func (s *contentHandlerServiceStub) UpdateAdminLevelStatus(c context.Context, id uuid.UUID, req model.UpdateLevelStatusRequest) (model.LevelResponse, error) {
+	if s.updateLevelStatus != nil {
+		return s.updateLevelStatus(c, id, req)
 	}
 	return model.LevelResponse{}, nil
 }
@@ -206,7 +222,20 @@ func TestLevelHandlerEndpoints(t *testing.T) {
 			if id != levelID || in.Code != "N5" {
 				t.Fatalf("unexpected update %v %+v", id, in)
 			}
-			return model.LevelResponse{Success: true, Data: model.Level{ID: id, Code: in.Code, Name: in.Name, Points: in.Points}}, nil
+			isActive := false
+			if in.IsActive != nil {
+				isActive = *in.IsActive
+			}
+			return model.LevelResponse{Success: true, Data: model.Level{ID: id, Code: in.Code, Name: in.Name, Points: in.Points, IsActive: isActive}}, nil
+		},
+		updateLevelStatus: func(_ context.Context, id uuid.UUID, req model.UpdateLevelStatusRequest) (model.LevelResponse, error) {
+			if id != levelID || req.IsActive == nil {
+				t.Fatalf("unexpected status update %v %+v", id, req)
+			}
+			return model.LevelResponse{Success: true, Data: model.Level{ID: id, Code: "N5", Name: "JLPT N5", IsActive: *req.IsActive}}, nil
+		},
+		publicLevels: func(_ context.Context) (model.LevelsResponse, error) {
+			return model.LevelsResponse{Success: true, Data: []model.Level{{ID: levelID, Code: "N5", Name: "JLPT N5", IsActive: true}}}, nil
 		},
 		deleteLevel: func(_ context.Context, id uuid.UUID) (model.StatusResponse, error) {
 			if id != levelID {
@@ -217,20 +246,28 @@ func TestLevelHandlerEndpoints(t *testing.T) {
 	}
 	h := NewHandler(stub, nil)
 	app := fiber.New()
+	app.Get("/public-levels", h.publicLevels)
 	app.Get("/levels/:id", h.levelDetail)
 	app.Post("/levels", h.createLevel)
 	app.Patch("/levels/:id", h.updateLevel)
 	app.Delete("/levels/:id", h.deleteLevel)
 
-	// GET detail
-	req := httptest.NewRequest("GET", "/levels/"+levelID.String(), nil)
+	// GET public levels
+	req := httptest.NewRequest("GET", "/public-levels", nil)
 	res, err := app.Test(req)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("public levels failed %v %v", err, res.StatusCode)
+	}
+
+	// GET detail
+	req = httptest.NewRequest("GET", "/levels/"+levelID.String(), nil)
+	res, err = app.Test(req)
 	if err != nil || res.StatusCode != 200 {
 		t.Fatalf("detail failed %v %v", err, res.StatusCode)
 	}
 
 	// POST create
-	req = httptest.NewRequest("POST", "/levels", strings.NewReader(`{"code":"N5","name":"JLPT N5","points":["Point 1"]}`))
+	req = httptest.NewRequest("POST", "/levels", strings.NewReader(`{"code":"N5","name":"JLPT N5","points":["Point 1"],"is_active":true}`))
 	req.Header.Set("Content-Type", "application/json")
 	res, err = app.Test(req)
 	if err != nil || res.StatusCode != 201 {
@@ -238,11 +275,26 @@ func TestLevelHandlerEndpoints(t *testing.T) {
 	}
 
 	// PATCH update full
-	req = httptest.NewRequest("PATCH", "/levels/"+levelID.String(), strings.NewReader(`{"code":"N5","name":"JLPT N5 Updated","points":["Point 1"]}`))
+	req = httptest.NewRequest("PATCH", "/levels/"+levelID.String(), strings.NewReader(`{"code":"N5","name":"JLPT N5 Updated","points":["Point 1"],"is_active":true}`))
 	req.Header.Set("Content-Type", "application/json")
 	res, err = app.Test(req)
 	if err != nil || res.StatusCode != 200 {
 		t.Fatalf("update failed %v %v", err, res.StatusCode)
+	}
+
+	// PATCH partial is_active
+	req = httptest.NewRequest("PATCH", "/levels/"+levelID.String(), strings.NewReader(`{"is_active":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	res, err = app.Test(req)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("partial status update failed %v %v", err, res.StatusCode)
+	}
+	var toggleBody model.LevelResponse
+	if err := json.NewDecoder(res.Body).Decode(&toggleBody); err != nil {
+		t.Fatal(err)
+	}
+	if !toggleBody.Success || !toggleBody.Data.IsActive {
+		t.Fatalf("unexpected toggle response: %+v", toggleBody)
 	}
 
 	// DELETE
@@ -282,11 +334,19 @@ func TestAdminListAndLevelsFilterForwarding(t *testing.T) {
 		t.Fatalf("unexpected course filter: %+v", gotCourseFilter)
 	}
 
-	res, err = app.Test(httptest.NewRequest("GET", "/levels?price_type=%20paid%20", nil))
+	res, err = app.Test(httptest.NewRequest("GET", "/levels?price_type=%20paid%20&status=%20active%20", nil))
 	if err != nil || res.StatusCode != 200 {
 		t.Fatalf("levels failed: err=%v status=%v", err, res.StatusCode)
 	}
-	if gotLevelFilter.PriceType != "paid" {
+	if gotLevelFilter.PriceType != "paid" || gotLevelFilter.Status != "active" {
 		t.Fatalf("unexpected level filter: %+v", gotLevelFilter)
+	}
+
+	res, err = app.Test(httptest.NewRequest("GET", "/levels?is_active=false", nil))
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("levels is_active fallback failed: err=%v status=%v", err, res.StatusCode)
+	}
+	if gotLevelFilter.Status != "inactive" {
+		t.Fatalf("unexpected level is_active fallback filter: %+v", gotLevelFilter)
 	}
 }

@@ -57,9 +57,11 @@ func (r *dbRepository) GetQuestionSetDetail(ctx context.Context, questionSetID, 
 		LEFT JOIN lessons ls ON ls.id = qs.lesson_id
 		JOIN modules m ON m.id = COALESCE(qs.module_id, ls.module_id)
 		JOIN courses c ON c.id = m.course_id
+		JOIN levels l ON l.id = c.level_id
 		WHERE qs.id = $1
 			AND qs.is_published = true
 			AND qs.archived_at IS NULL
+			AND l.is_active = true
 			AND c.is_published = true
 			AND m.is_published = true
 			AND (qs.kind = 'final_exam' OR ls.is_published = true)
@@ -113,7 +115,9 @@ func (r *dbRepository) ListQuestionSets(ctx context.Context, lessonID, userID uu
 			FROM lessons ls
 			JOIN modules m ON m.id = ls.module_id
 			JOIN courses c ON c.id = m.course_id
+			JOIN levels l ON l.id = c.level_id
 			WHERE ls.id = $1
+				AND l.is_active = true
 				AND c.is_published = true
 				AND m.is_published = true
 				AND ls.is_published = true
@@ -209,9 +213,10 @@ func (r *dbRepository) ListModuleExams(ctx context.Context, moduleID, userID uui
 		FROM question_sets qs
 		JOIN modules m ON m.id=qs.module_id
 		JOIN courses c ON c.id=m.course_id
+		JOIN levels l ON l.id=c.level_id
 		LEFT JOIN questions q ON q.question_set_id=qs.id
 		WHERE qs.module_id=$1 AND qs.kind='final_exam' AND qs.is_published AND qs.archived_at IS NULL
-			AND m.is_published AND c.is_published
+			AND l.is_active AND m.is_published AND c.is_published
 		GROUP BY qs.id ORDER BY qs.order_index,qs.id`
 	rows, err := r.q.Query(ctx, query, moduleID, userID)
 	if err != nil {
@@ -255,9 +260,11 @@ func (r *dbRepository) StartAttempt(ctx context.Context, questionSetID, userID u
 		LEFT JOIN lessons ls ON ls.id = qs.lesson_id
 		JOIN modules m ON m.id = COALESCE(qs.module_id,ls.module_id)
 		JOIN courses c ON c.id = m.course_id
+		JOIN levels l ON l.id = c.level_id
 		WHERE qs.id = $1
 			AND qs.is_published = true
 			AND qs.archived_at IS NULL
+			AND l.is_active = true
 			AND c.is_published = true
 			AND m.is_published = true
 			AND (qs.kind='final_exam' OR ls.is_published = true)
@@ -443,9 +450,14 @@ func (r *dbRepository) AbandonAttempt(ctx context.Context, questionSetID, attemp
 		SELECT a.status
 		FROM attempts a
 		JOIN question_sets qs ON qs.id = a.question_set_id
+		LEFT JOIN lessons ls ON ls.id = qs.lesson_id
+		JOIN modules m ON m.id = COALESCE(qs.module_id, ls.module_id)
+		JOIN courses c ON c.id = m.course_id
+		JOIN levels l ON l.id = c.level_id
 		WHERE a.id = $1
 			AND a.user_id = $2
 			AND qs.id = $3
+			AND l.is_active = true
 		FOR UPDATE OF a
 	`
 	var status string
@@ -671,9 +683,13 @@ func (r *dbRepository) SubmitAttempt(ctx context.Context, questionSetID, attempt
 		FROM attempts a
 		JOIN question_sets qs ON qs.id = a.question_set_id
 		LEFT JOIN lessons ls ON ls.id = qs.lesson_id
+		JOIN modules m ON m.id = COALESCE(qs.module_id, ls.module_id)
+		JOIN courses c ON c.id = m.course_id
+		JOIN levels l ON l.id = c.level_id
 		WHERE a.id = $1
 			AND a.user_id = $2
 			AND qs.id = $3
+			AND l.is_active = true
 		FOR UPDATE OF a
 	`
 	var status string

@@ -218,6 +218,7 @@ type Level struct {
 	OrderIndex  int16     `json:"order_index"`
 	Price       int32     `json:"price" example:"149000"`
 	Points      []string  `json:"points"`
+	IsActive    bool      `json:"is_active"`
 	CreatedAt   string    `json:"created_at" format:"date-time"`
 	UpdatedAt   string    `json:"updated_at" format:"date-time"`
 } // @name internal_course.Level
@@ -230,6 +231,7 @@ type LevelInput struct {
 	OrderIndex  *int64   `json:"order_index" example:"0"`
 	Price       *int64   `json:"price" example:"149000"`
 	Points      []string `json:"points"`
+	IsActive    *bool    `json:"is_active"`
 } // @name internal_course.LevelInput
 
 type LevelsResponse struct {
@@ -241,6 +243,10 @@ type LevelsResponse struct {
 type UpdateLevelPriceRequest struct {
 	Price *int64 `json:"price" example:"149000"`
 } // @name internal_course.UpdateLevelPriceRequest
+
+type UpdateLevelStatusRequest struct {
+	IsActive *bool `json:"is_active" example:"true"`
+} // @name internal_course.UpdateLevelStatusRequest
 
 type LevelResponse struct {
 	Success bool  `json:"success" example:"true"`

@@ -107,16 +107,17 @@ func main() {
 	courseService := course.NewService(tx, courseRepo, questionRepo, activityService)
 	questionService := question.NewService(tx, questionRepo, activityService)
 	storage := supabasestorage.New(cfg.SupabaseURL, cfg.SupabaseServiceKey, nil)
+	levelAccess := srs.NewActiveLevelAccess(pool)
 	kotobaService := kotoba.NewService(tx, kotobaRepo, storage, cfg.KotobaCoverBucket)
-	kanjiService := kanji.NewService(tx, kanjiRepo, srs.AllowAllLevelAccess{})
-	grammarService := grammar.NewService(tx, grammarRepo, srs.AllowAllLevelAccess{})
+	kanjiService := kanji.NewService(tx, kanjiRepo, levelAccess)
+	grammarService := grammar.NewService(tx, grammarRepo, levelAccess)
 	jaTokenizer, err := jatokenizer.NewIPATokenizer()
 	if err != nil {
 		log.Fatalf("Can't initialize Japanese tokenizer: %v", err)
 	}
-	readingService := reading.NewService(tx, readingRepo, jaTokenizer, srs.AllowAllLevelAccess{})
+	readingService := reading.NewService(tx, readingRepo, jaTokenizer, levelAccess)
 	azureTTS := listening.NewAzureTTSRenderer(cfg.AzureSpeechKey, cfg.AzureSpeechRegion, nil)
-	listeningService := listening.NewService(tx, listeningRepo, activityService, srs.AllowAllLevelAccess{}, azureTTS, storage, cfg.ChoukaiAudioBucket, cfg.ChoukaiImageBucket)
+	listeningService := listening.NewService(tx, listeningRepo, activityService, levelAccess, azureTTS, storage, cfg.ChoukaiAudioBucket, cfg.ChoukaiImageBucket)
 	kanjiSetResolver := srs.KanjiSetResolverFunc(func(ctx context.Context, setID uuid.UUID) (srs.KanjiSetInfo, error) {
 		resolved, err := kanjiService.ResolveSet(ctx, setID)
 		if err != nil {
@@ -149,7 +150,7 @@ func main() {
 		}, nil
 	})
 	srsScheduler := srs.NewScheduler()
-	srsService := srs.NewServiceWithResolvers(tx, srsRepo, srsScheduler, activityService, srs.AllowAllLevelAccess{}, kanjiSetResolver, grammarTopicResolver)
+	srsService := srs.NewServiceWithResolvers(tx, srsRepo, srsScheduler, activityService, levelAccess, kanjiSetResolver, grammarTopicResolver)
 	notificationSecret := cfg.NotificationHMACSecret
 	if notificationSecret == "" {
 		notificationSecret = cfg.JWTSecretKey
@@ -165,7 +166,7 @@ func main() {
 	questionHandler := question.NewHandler(questionService, authMiddleware)
 	userHandler := user.NewHandler(pool, userService, authMiddleware)
 	speechHandler := speech.NewHandler(cfg, courseRepo, authMiddleware)
-	speakingService := speaking.NewService(tx, speakingRepo, activityService, speechHandler, srs.AllowAllLevelAccess{}, storage, cfg.SpeakingDailyQuota, cfg.SpeakingMaxDurationSec)
+	speakingService := speaking.NewService(tx, speakingRepo, activityService, speechHandler, levelAccess, storage, cfg.SpeakingDailyQuota, cfg.SpeakingMaxDurationSec)
 	kotobaHandler := kotoba.NewHandler(kotobaService, authMiddleware)
 	kanjiHandler := kanji.NewHandler(kanjiService, authMiddleware)
 	grammarHandler := grammar.NewHandler(grammarService, authMiddleware)

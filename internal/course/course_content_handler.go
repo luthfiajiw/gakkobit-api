@@ -82,6 +82,12 @@ func (h *Handler) catalog(c fiber.Ctx) error {
 // @Tags Admin
 // @Produce json
 // @Security BearerAuth
+// @Param page query int false "Halaman"
+// @Param limit query int false "Jumlah per halaman"
+// @Param search query string false "Kata kunci pencarian"
+// @Param price_type query string false "Filter tipe harga (free, paid)" Enums(free, paid)
+// @Param status query string false "Filter status aktif (active, inactive)" Enums(active, inactive)
+// @Param is_active query boolean false "Alternatif filter status aktif (true, false)"
 // @Success 200 {object} model.LevelsResponse
 // @Failure 401 {object} utils.ErrorRes
 // @Failure 403 {object} utils.ErrorRes
@@ -90,8 +96,18 @@ func (h *Handler) catalog(c fiber.Ctx) error {
 func (h *Handler) levels(c fiber.Ctx) error {
 	p := utils.ParsePaginationParams(c)
 	priceType := strings.TrimSpace(c.Query("price_type"))
+	status := strings.TrimSpace(c.Query("status"))
+	if status == "" {
+		switch strings.ToLower(strings.TrimSpace(c.Query("is_active"))) {
+		case "true":
+			status = "active"
+		case "false":
+			status = "inactive"
+		}
+	}
 	response, err := h.service.AdminLevelsPaginated(c.Context(), model.AdminListFilter{
 		Pagination: p,
+		Status:     status,
 		PriceType:  priceType,
 	})
 	if err != nil {
@@ -155,7 +171,7 @@ func (h *Handler) createLevel(c fiber.Ctx) error {
 
 // updateLevel godoc
 // @Summary Perbarui level
-// @Description Memerlukan role Admin. Memperbarui level (kode, nama, deskripsi, urutan, harga, poin) atau hanya harga.
+// @Description Memerlukan role Admin. Memperbarui level (kode, nama, deskripsi, urutan, harga, poin, status aktif), hanya harga, atau hanya status aktif.
 // @Tags Admin
 // @Accept json
 // @Produce json
@@ -180,18 +196,52 @@ func (h *Handler) updateLevel(c fiber.Ctx) error {
 	if err := json.Unmarshal(raw, &rawMap); err != nil {
 		return bad(c, "harga level tidak valid")
 	}
-	if _, hasCode := rawMap["code"]; !hasCode {
-		if _, hasName := rawMap["name"]; !hasName {
-			var priceReq model.UpdateLevelPriceRequest
-			if err := json.Unmarshal(raw, &priceReq); err != nil {
-				return bad(c, "harga level tidak valid")
+	_, hasCode := rawMap["code"]
+	_, hasName := rawMap["name"]
+	if !hasCode && !hasName {
+		_, hasIsActive := rawMap["is_active"]
+		_, hasPrice := rawMap["price"]
+		if hasIsActive && !hasPrice {
+			var statusReq model.UpdateLevelStatusRequest
+			if err := json.Unmarshal(raw, &statusReq); err != nil {
+				return bad(c, "status aktif level tidak valid")
 			}
-			response, err := h.service.UpdateAdminLevelPrice(c.Context(), id, priceReq)
+			response, err := h.service.UpdateAdminLevelStatus(c.Context(), id, statusReq)
 			if err != nil {
 				return serverError(c, err)
 			}
 			return c.JSON(response)
 		}
+		if hasIsActive && hasPrice {
+			var statusReq model.UpdateLevelStatusRequest
+			if err := json.Unmarshal(raw, &statusReq); err != nil {
+				return bad(c, "status aktif level tidak valid")
+			}
+			if statusReq.IsActive == nil {
+				return bad(c, "status aktif level harus diisi")
+			}
+			var priceReq model.UpdateLevelPriceRequest
+			if err := json.Unmarshal(raw, &priceReq); err != nil {
+				return bad(c, "harga level tidak valid")
+			}
+			if _, err := h.service.UpdateAdminLevelPrice(c.Context(), id, priceReq); err != nil {
+				return serverError(c, err)
+			}
+			response, err := h.service.UpdateAdminLevelStatus(c.Context(), id, statusReq)
+			if err != nil {
+				return serverError(c, err)
+			}
+			return c.JSON(response)
+		}
+		var priceReq model.UpdateLevelPriceRequest
+		if err := json.Unmarshal(raw, &priceReq); err != nil {
+			return bad(c, "harga level tidak valid")
+		}
+		response, err := h.service.UpdateAdminLevelPrice(c.Context(), id, priceReq)
+		if err != nil {
+			return serverError(c, err)
+		}
+		return c.JSON(response)
 	}
 	var body model.LevelInput
 	if err := json.Unmarshal(raw, &body); err != nil {
@@ -253,7 +303,7 @@ func (h *Handler) updateLevelPrice(c fiber.Ctx) error {
 
 // publicLevels godoc
 // @Summary Daftar level publik
-// @Description Mengambil seluruh level beserta harga dalam urutan order_index untuk publik tanpa autentikasi.
+// @Description Mengambil seluruh level aktif (is_active = true) beserta harga dalam urutan order_index untuk publik tanpa autentikasi.
 // @Tags Courses
 // @Produce json
 // @Success 200 {object} model.LevelsResponse

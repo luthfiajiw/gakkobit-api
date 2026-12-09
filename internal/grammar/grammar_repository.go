@@ -129,12 +129,14 @@ func (r *dbRepository) ListStudentTopics(ctx context.Context, f TopicFilter) ([]
 			t.title,
 			t.description,
 			l.code,
+			t.level_id,
 			t.order_index,
 			(SELECT COUNT(*)::int FROM grammar_points gp WHERE gp.topic_id = t.id AND gp.is_published = true)
 		FROM grammar_topics t
 		JOIN levels l ON l.id = t.level_id
 		LEFT JOIN jlpt j ON j.code = l.code
 		WHERE t.is_published = true
+		  AND l.is_active = true
 		  AND ($1 = '' OR l.code = $1)
 		  AND ($2 = '' OR strpos(lower(t.title || ' ' || t.description), lower($2)) > 0)
 		ORDER BY COALESCE(j.ord, 999) ASC, t.order_index ASC, t.id ASC
@@ -147,7 +149,7 @@ func (r *dbRepository) ListStudentTopics(ctx context.Context, f TopicFilter) ([]
 	items := make([]TopicSummary, 0)
 	for rows.Next() {
 		var item TopicSummary
-		if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.Level, &item.OrderIndex, &item.PointCount); err != nil {
+		if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.Level, &item.levelID, &item.OrderIndex, &item.PointCount); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -170,7 +172,7 @@ func (r *dbRepository) GetStudentTopic(ctx context.Context, id uuid.UUID) (Topic
 			t.updated_at
 		FROM grammar_topics t
 		JOIN levels l ON l.id = t.level_id
-		WHERE t.id = $1 AND t.is_published = true
+		WHERE t.id = $1 AND t.is_published = true AND l.is_active = true
 	`, id).Scan(
 		&detail.ID,
 		&detail.Title,
@@ -278,10 +280,11 @@ func (r *dbRepository) ListTopicSRSStats(ctx context.Context, userID uuid.UUID, 
 			COUNT(*) FILTER (WHERE c.introduced_at IS NOT NULL AND c.state IN (1, 3))::int AS learning_cards,
 			COUNT(*) FILTER (WHERE c.state = 2 AND c.stability < $4)::int AS review_cards,
 			COUNT(*) FILTER (WHERE c.state = 2 AND c.stability >= $4)::int AS mastered_cards,
-			COUNT(*) FILTER (WHERE gp.is_published AND gt.is_published AND c.introduced_at IS NOT NULL AND c.due_at < $3)::int AS due_cards
+			COUNT(*) FILTER (WHERE gp.is_published AND gt.is_published AND gl.is_active AND c.introduced_at IS NOT NULL AND c.due_at < $3)::int AS due_cards
 		FROM srs_cards c
 		JOIN grammar_points gp ON gp.id = c.item_id
 		JOIN grammar_topics gt ON gt.id = gp.topic_id
+		JOIN levels gl ON gl.id = gp.level_id
 		WHERE c.user_id = $1
 		  AND c.item_type = 'grammar'
 		  AND c.source_type = 'grammar_topic'
@@ -319,6 +322,7 @@ func (r *dbRepository) ListStudentPointsPaginated(ctx context.Context, f PointFi
 		JOIN levels l ON l.id = gp.level_id
 		WHERE gp.is_published = true
 		  AND gt.is_published = true
+		  AND l.is_active = true
 		  AND ($1 = '' OR l.code = $1)
 		  AND ($2::uuid IS NULL OR gp.topic_id = $2)
 		  AND ($3 = '' OR strpos(lower(gp.pattern || ' ' || gp.meaning_short || ' ' || gt.title), lower($3)) > 0)
@@ -404,7 +408,7 @@ func (r *dbRepository) GetStudentPoint(ctx context.Context, id uuid.UUID) (Point
 		FROM grammar_points gp
 		JOIN grammar_topics gt ON gt.id = gp.topic_id
 		JOIN levels l ON l.id = gp.level_id
-		WHERE gp.id = $1 AND gp.is_published = true AND gt.is_published = true
+		WHERE gp.id = $1 AND gp.is_published = true AND gt.is_published = true AND l.is_active = true
 	`, id).Scan(
 		&detail.ID,
 		&detail.TopicID,
@@ -495,7 +499,7 @@ func (r *dbRepository) ListRelatedPoints(ctx context.Context, ids []uuid.UUID, p
 		JOIN grammar_topics gt ON gt.id = gp.topic_id
 		JOIN levels l ON l.id = gp.level_id
 		WHERE gp.id = ANY($1::uuid[])
-		  AND ($2 = false OR (gp.is_published = true AND gt.is_published = true))
+		  AND ($2 = false OR (gp.is_published = true AND gt.is_published = true AND l.is_active = true))
 		ORDER BY l.order_index ASC, gp.order_index ASC, gp.id ASC
 	`, uuidStrings(ids), publishedOnly)
 	if err != nil {
@@ -519,7 +523,7 @@ func (r *dbRepository) ResolvePublishedTopicForSRS(ctx context.Context, topicID 
 		SELECT t.id, t.level_id, l.code
 		FROM grammar_topics t
 		JOIN levels l ON l.id = t.level_id
-		WHERE t.id = $1 AND t.is_published = true
+		WHERE t.id = $1 AND t.is_published = true AND l.is_active = true
 	`, topicID).Scan(&res.TopicID, &res.LevelID, &res.LevelCode)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

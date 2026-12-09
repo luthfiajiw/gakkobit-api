@@ -18,10 +18,10 @@ import (
 )
 
 func TestAdminContentDatabase(t *testing.T) {
-	pool := testdb.New(t, 13)
-	testdb.Migrate(t, pool, 18, "up")
+	pool := testdb.New(t, 30)
 	ctx := context.Background()
 	user, setID, _, _ := testdb.Fixture(t, pool)
+	testdb.Migrate(t, pool, 31, "up")
 	repository := NewRepository(pool)
 	svc := NewService(db.NewTx(pool), repository, question.NewRepository(pool))
 	var lesson, module, course, level uuid.UUID
@@ -263,6 +263,8 @@ func TestAdminContentDatabase(t *testing.T) {
 		}
 
 		// Clean rollback and re-migrate test
+		testdb.Migrate(t, pool, 31, "down")
+		testdb.Migrate(t, pool, 31, "up")
 		testdb.Migrate(t, pool, 18, "down")
 		testdb.Migrate(t, pool, 18, "up")
 	})
@@ -292,7 +294,7 @@ func TestAdminContentDatabase(t *testing.T) {
 }
 
 func TestLevelCreateAndUpdateDatabase(t *testing.T) {
-	pool := testdb.New(t, 20)
+	pool := testdb.New(t, 31)
 	ctx := context.Background()
 	repository := NewRepository(pool)
 	svc := NewService(db.NewTx(pool), repository, question.NewRepository(pool))
@@ -311,10 +313,32 @@ func TestLevelCreateAndUpdateDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateAdminLevel failed: %v", err)
 	}
-	if created.Data.Code != "N5" || len(created.Data.Points) != 2 {
-		t.Fatalf("unexpected created level: %+v", created.Data)
+	if created.Data.Code != "N5" || len(created.Data.Points) != 2 || created.Data.IsActive {
+		t.Fatalf("unexpected created level (expected is_active=false by default): %+v", created.Data)
 	}
 
+	// Inactive level is excluded from PublicLevels and Pricing API, and filtered in AdminLevelsPaginated.
+	pubBefore, err := svc.PublicLevels(ctx)
+	if err != nil || len(pubBefore.Data) != 0 {
+		t.Fatalf("expected 0 public levels before activation, got %+v err=%v", pubBefore.Data, err)
+	}
+	pricingBefore, err := svc.PricingList(ctx)
+	if err != nil || len(pricingBefore.Data) != 0 {
+		t.Fatalf("expected 0 pricing plans before activation, got %+v err=%v", pricingBefore.Data, err)
+	}
+	if _, err := svc.PricingDetail(ctx, "N5"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected 404 for inactive level pricing detail, got %v", err)
+	}
+	inactiveList, inactiveTotal, err := repository.LevelsPaginated(ctx, model.AdminListFilter{Status: "inactive"})
+	if err != nil || inactiveTotal != 1 || len(inactiveList) != 1 {
+		t.Fatalf("expected 1 inactive level, got total=%d len=%d err=%v", inactiveTotal, len(inactiveList), err)
+	}
+	activeList, activeTotal, err := repository.LevelsPaginated(ctx, model.AdminListFilter{Status: "active"})
+	if err != nil || activeTotal != 0 || len(activeList) != 0 {
+		t.Fatalf("expected 0 active levels, got total=%d len=%d err=%v", activeTotal, len(activeList), err)
+	}
+
+	// Full update with nil IsActive keeps existing is_active = false.
 	updated, err := svc.UpdateAdminLevel(ctx, created.Data.ID, model.LevelInput{
 		Code:       "N5",
 		Name:       "JLPT N5 Revisi",
@@ -325,7 +349,29 @@ func TestLevelCreateAndUpdateDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdateAdminLevel failed: %v", err)
 	}
-	if updated.Data.Name != "JLPT N5 Revisi" || updated.Data.Price != 99000 || len(updated.Data.Points) != 1 || updated.Data.Points[0] != "Poin baru" {
+	if updated.Data.Name != "JLPT N5 Revisi" || updated.Data.Price != 99000 || len(updated.Data.Points) != 1 || updated.Data.Points[0] != "Poin baru" || updated.Data.IsActive {
 		t.Fatalf("unexpected updated level: %+v", updated.Data)
+	}
+
+	// Partial status toggle activates the level across PublicLevels, Pricing, and Admin filters.
+	toggled, err := svc.UpdateAdminLevelStatus(ctx, created.Data.ID, model.UpdateLevelStatusRequest{IsActive: utils.Ptr(true)})
+	if err != nil || !toggled.Data.IsActive {
+		t.Fatalf("UpdateAdminLevelStatus failed: %v %+v", err, toggled)
+	}
+	pubAfter, err := svc.PublicLevels(ctx)
+	if err != nil || len(pubAfter.Data) != 1 || pubAfter.Data[0].ID != created.Data.ID {
+		t.Fatalf("expected 1 public level after activation, got %+v err=%v", pubAfter.Data, err)
+	}
+	pricingAfter, err := svc.PricingList(ctx)
+	if err != nil || len(pricingAfter.Data) != 1 || pricingAfter.Data[0].Code != "N5" {
+		t.Fatalf("expected 1 pricing plan after activation, got %+v err=%v", pricingAfter.Data, err)
+	}
+	detailAfter, err := svc.PricingDetail(ctx, "N5")
+	if err != nil || detailAfter.Data.Code != "N5" {
+		t.Fatalf("expected pricing detail after activation, got %+v err=%v", detailAfter, err)
+	}
+	activeListAfter, activeTotalAfter, err := repository.LevelsPaginated(ctx, model.AdminListFilter{Status: "active"})
+	if err != nil || activeTotalAfter != 1 || len(activeListAfter) != 1 {
+		t.Fatalf("expected 1 active level, got total=%d len=%d err=%v", activeTotalAfter, len(activeListAfter), err)
 	}
 }

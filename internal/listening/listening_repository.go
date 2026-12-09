@@ -148,6 +148,7 @@ func (r *dbRepository) ListStudentSetsPaginated(ctx context.Context, userID uuid
 		FROM listening_sets s
 		JOIN levels l ON l.id = s.level_id
 		WHERE s.is_published = true
+		  AND l.is_active = true
 		  AND ($1 = '' OR l.code = $1)
 		  AND ($2 = '' OR s.item_type::text = $2)
 		  AND ($3 = '' OR strpos(lower(s.title || ' ' || s.description), lower($3)) > 0)
@@ -237,7 +238,7 @@ func (r *dbRepository) GetStudentSetOverview(ctx context.Context, userID uuid.UU
 			s.updated_at
 		FROM listening_sets s
 		JOIN levels l ON l.id = s.level_id
-		WHERE s.id = $3 AND s.is_published = true
+		WHERE s.id = $3 AND s.is_published = true AND l.is_active = true
 	`, userID, dayStr, id).Scan(
 		&ov.ID, &ov.Title, &ov.Description, &ov.Level, &levelID, &typeRaw, &ov.OrderIndex,
 		&ov.ItemCount, &ov.BestScore, &ov.AttemptsCount, &ov.CompletedToday,
@@ -324,6 +325,7 @@ func (r *dbRepository) scanAttempt(ctx context.Context, attemptID, userID uuid.U
 			a.id,
 			a.user_id,
 			a.set_id,
+			s.level_id,
 			s.title,
 			l.code,
 			s.item_type::text,
@@ -336,7 +338,7 @@ func (r *dbRepository) scanAttempt(ctx context.Context, attemptID, userID uuid.U
 		FROM listening_attempts a
 		JOIN listening_sets s ON s.id = a.set_id
 		JOIN levels l ON l.id = s.level_id
-		WHERE a.id = $1 AND a.user_id = $2
+		WHERE a.id = $1 AND a.user_id = $2 AND l.is_active = true
 	`
 	if lock {
 		query += ` FOR UPDATE OF a`
@@ -344,7 +346,7 @@ func (r *dbRepository) scanAttempt(ctx context.Context, attemptID, userID uuid.U
 	var row AttemptRow
 	var itemTypeRaw, modeRaw string
 	err := r.q.QueryRow(ctx, query, attemptID, userID).Scan(
-		&row.ID, &row.UserID, &row.SetID, &row.SetTitle, &row.SetLevel,
+		&row.ID, &row.UserID, &row.SetID, &row.LevelID, &row.SetTitle, &row.SetLevel,
 		&itemTypeRaw, &modeRaw, &row.TotalItems, &row.CorrectCount,
 		&row.ScorePercent, &row.StartedAt, &row.SubmittedAt,
 	)

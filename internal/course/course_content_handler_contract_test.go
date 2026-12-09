@@ -37,6 +37,9 @@ func TestHandlerInputContracts(t *testing.T) {
 		{"PATCH", "/levels/00000000-0000-0000-0000-000000000000", `{}`, "harga level harus antara 0 dan 100000000"},
 		{"PATCH", "/levels/00000000-0000-0000-0000-000000000000", `{"price":-1}`, "harga level harus antara 0 dan 100000000"},
 		{"PATCH", "/levels/00000000-0000-0000-0000-000000000000", `{"price":100000001}`, "harga level harus antara 0 dan 100000000"},
+		{"PATCH", "/levels/00000000-0000-0000-0000-000000000000", `{"is_active":"bad"}`, "status aktif level tidak valid"},
+		{"PATCH", "/levels/00000000-0000-0000-0000-000000000000", `{"is_active":null}`, "status aktif level harus diisi"},
+		{"PATCH", "/levels/00000000-0000-0000-0000-000000000000", `{"is_active":null,"price":1000}`, "status aktif level harus diisi"},
 	} {
 		t.Run(tc.method+tc.path, func(t *testing.T) {
 			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))

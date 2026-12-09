@@ -482,4 +482,24 @@ func TestListShadowingDeckAggregationLevelAccessAndPagination(t *testing.T) {
 	if err != nil || len(listenItems) != 1 || listenItems[0].ItemKey != "turn:"+listeningItemID.String()+":0" || listenItems[0].AudioURL == "" {
 		t.Fatalf("unexpected listening shadowing item: %+v err=%v", listenItems, err)
 	}
+
+	// RecordResult blocks inactive/denied level and does not consume quota
+	repo.timezones[userID] = "Asia/Jakarta"
+	if _, err := svc.RecordResult(context.Background(), userID, RecordResultRequest{
+		SourceType:        SourceTypeReading,
+		ItemKey:           "sentence:" + readingID.String() + ":0:0",
+		Level:             "N4",
+		ReferenceText:     "朝ごはんを食べます。",
+		DurationMs:        1200,
+		OverallScore:      85,
+		AccuracyScore:     85,
+		FluencyScore:      85,
+		CompletenessScore: 85,
+	}); !errors.Is(err, ErrLevelAccessRequired) {
+		t.Fatalf("RecordResult for locked N4 expected ErrLevelAccessRequired, got %v", err)
+	}
+	quota, err := svc.GetQuota(context.Background(), userID)
+	if err != nil || quota.UsedToday != 0 {
+		t.Fatalf("denied RecordResult must not consume daily quota: quota=%+v err=%v", quota, err)
+	}
 }

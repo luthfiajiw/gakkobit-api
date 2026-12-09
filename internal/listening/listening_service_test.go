@@ -120,8 +120,20 @@ func (m *mockListeningRepo) GetMediaMap(_ context.Context, ids []uuid.UUID) (map
 	}
 	return out, nil
 }
-func (m *mockListeningRepo) ListStudentSetsPaginated(context.Context, uuid.UUID, time.Time, SetFilter) ([]StudentSetSummary, int, error) {
-	return make([]StudentSetSummary, 0), 0, nil
+func (m *mockListeningRepo) ListStudentSetsPaginated(_ context.Context, _ uuid.UUID, _ time.Time, f SetFilter) ([]StudentSetSummary, int, error) {
+	out := make([]StudentSetSummary, 0)
+	for _, s := range m.sets {
+		if !s.IsPublished {
+			continue
+		}
+		if f.Level != "" && s.Level != f.Level {
+			continue
+		}
+		out = append(out, StudentSetSummary{
+			ID: s.ID, Title: s.Title, Description: s.Description, Level: s.Level, ItemType: s.ItemType, OrderIndex: s.OrderIndex, ItemCount: s.ItemCount, levelID: s.LevelID,
+		})
+	}
+	return out, len(out), nil
 }
 func (m *mockListeningRepo) GetStudentSetOverview(_ context.Context, _ uuid.UUID, _ time.Time, id uuid.UUID) (StudentSetOverview, uuid.UUID, error) {
 	s, ok := m.sets[id]
@@ -143,7 +155,7 @@ func (m *mockListeningRepo) ListItemsBySetID(_ context.Context, setID uuid.UUID)
 func (m *mockListeningRepo) CreateAttempt(_ context.Context, id, userID, setID uuid.UUID, mode AttemptMode, totalItems int, startedAt time.Time) error {
 	s := m.sets[setID]
 	m.attempts[id] = AttemptRow{
-		ID: id, UserID: userID, SetID: setID, SetTitle: s.Title, SetLevel: s.Level, SetItemType: s.ItemType,
+		ID: id, UserID: userID, SetID: setID, LevelID: s.LevelID, SetTitle: s.Title, SetLevel: s.Level, SetItemType: s.ItemType,
 		Mode: mode, TotalItems: totalItems, StartedAt: startedAt,
 	}
 	m.answers[id] = make(map[uuid.UUID]AnswerRow)
@@ -510,5 +522,79 @@ func TestUpdateSetRejectsForeignItemID(t *testing.T) {
 	var fe FieldErrors
 	if !errors.As(err, &fe) || fe["items.0.id"] == "" {
 		t.Fatalf("expected FieldErrors[items.0.id], got %v", err)
+	}
+}
+
+type stubListeningLevelAccess func(ctx context.Context, userID, levelID uuid.UUID) (bool, error)
+
+func (f stubListeningLevelAccess) CanAccessLevel(ctx context.Context, userID, levelID uuid.UUID) (bool, error) {
+	return f(ctx, userID, levelID)
+}
+
+func TestListeningLevelAccessGatingAcrossListOverviewAndAttempts(t *testing.T) {
+	repo := newMockListeningRepo()
+	n5ID := repo.levelByCode["N5"]
+	n4ID := uuid.MustParse("11111111-1111-1111-1111-111111111114")
+	repo.levelByCode["N4"] = n4ID
+
+	adminID := uuid.New()
+	studentID := uuid.New()
+	tts := &mockTTS{enabled: true}
+	st := &mockStorage{enabled: true}
+
+	allowAllSvc := NewService(nil, repo, nil, AllowAllLevelAccess{}, tts, st, "choukai-audio", "choukai-images")
+	n5Set, err := allowAllSvc.CreateSet(context.Background(), adminID, SetInput{
+		Title: "N5 Set", Level: "N5", ItemType: ItemTypeKadai, OrderIndex: 1, IsPublished: true,
+		Items: []ItemInput{{
+			PromptText: "Q1", Script: []ScriptTurn{{Speaker: "A", Voice: "ja-JP-NanamiNeural", Text: "はい"}},
+			Options: []OptionInput{{Label: "1"}, {Label: "2"}}, CorrectIndex: 0,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n4Set, err := allowAllSvc.CreateSet(context.Background(), adminID, SetInput{
+		Title: "N4 Set", Level: "N4", ItemType: ItemTypeKadai, OrderIndex: 1, IsPublished: true,
+		Items: []ItemInput{{
+			PromptText: "Q1", Script: []ScriptTurn{{Speaker: "A", Voice: "ja-JP-NanamiNeural", Text: "いいえ"}},
+			Options: []OptionInput{{Label: "1"}, {Label: "2"}}, CorrectIndex: 0,
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Start an attempt on N4 while active, then lock N4
+	att, err := allowAllSvc.StartAttempt(context.Background(), studentID, n4Set.ID, StartAttemptRequest{Mode: AttemptModePractice})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	onlyN5 := stubListeningLevelAccess(func(_ context.Context, _, levelID uuid.UUID) (bool, error) {
+		return levelID == n5ID, nil
+	})
+	gatedSvc := NewService(nil, repo, nil, onlyN5, tts, st, "choukai-audio", "choukai-images")
+
+	// ListStudentSets excludes N4
+	sets, meta, err := gatedSvc.ListStudentSets(context.Background(), studentID, SetFilter{})
+	if err != nil || len(sets) != 1 || meta.Total != 1 || sets[0].ID != n5Set.ID {
+		t.Fatalf("expected only N5 set, got len=%d meta=%+v sets=%+v err=%v", len(sets), meta, sets, err)
+	}
+
+	// Overview, StartAttempt, GetAttemptDetail, AnswerPracticeItem, SubmitAttempt all return ErrLevelAccessRequired for N4
+	if _, err := gatedSvc.GetStudentSetOverview(context.Background(), studentID, n4Set.ID); !errors.Is(err, ErrLevelAccessRequired) {
+		t.Fatalf("GetStudentSetOverview expected ErrLevelAccessRequired, got %v", err)
+	}
+	if _, err := gatedSvc.StartAttempt(context.Background(), studentID, n4Set.ID, StartAttemptRequest{Mode: AttemptModePractice}); !errors.Is(err, ErrLevelAccessRequired) {
+		t.Fatalf("StartAttempt expected ErrLevelAccessRequired, got %v", err)
+	}
+	if _, err := gatedSvc.GetAttemptDetail(context.Background(), studentID, att.AttemptID); !errors.Is(err, ErrLevelAccessRequired) {
+		t.Fatalf("GetAttemptDetail expected ErrLevelAccessRequired, got %v", err)
+	}
+	if _, err := gatedSvc.AnswerPracticeItem(context.Background(), studentID, att.AttemptID, AnswerItemRequest{ItemID: n4Set.Items[0].ID, SelectedIndex: 0}); !errors.Is(err, ErrLevelAccessRequired) {
+		t.Fatalf("AnswerPracticeItem expected ErrLevelAccessRequired, got %v", err)
+	}
+	if _, err := gatedSvc.SubmitAttempt(context.Background(), studentID, att.AttemptID, SubmitAttemptRequest{}); !errors.Is(err, ErrLevelAccessRequired) {
+		t.Fatalf("SubmitAttempt expected ErrLevelAccessRequired, got %v", err)
 	}
 }

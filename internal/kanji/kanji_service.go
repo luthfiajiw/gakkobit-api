@@ -191,7 +191,22 @@ func (s *service) ListSets(ctx context.Context, userID uuid.UUID, levelCode stri
 	if err != nil {
 		return nil, err
 	}
-	sets, _ := chunkPublishedSets(rows)
+	allowedByLevel := make(map[uuid.UUID]bool)
+	filteredRows := make([]PublishedSetKanjiRow, 0, len(rows))
+	for _, r := range rows {
+		allowed, checked := allowedByLevel[r.LevelID]
+		if !checked {
+			allowed, err = s.levelAccess.CanAccessLevel(ctx, userID, r.LevelID)
+			if err != nil {
+				return nil, err
+			}
+			allowedByLevel[r.LevelID] = allowed
+		}
+		if allowed {
+			filteredRows = append(filteredRows, r)
+		}
+	}
+	sets, _ := chunkPublishedSets(filteredRows)
 	if len(sets) == 0 {
 		return sets, nil
 	}

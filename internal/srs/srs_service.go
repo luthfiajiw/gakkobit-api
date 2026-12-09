@@ -251,6 +251,15 @@ func (s *service) SubmitReview(ctx context.Context, userID uuid.UUID, req Submit
 		if !card.SourceActive || !card.SourceVisible {
 			return ErrCardSuspended
 		}
+		if card.LevelID != uuid.Nil {
+			allowed, err := s.levelAccess.CanAccessLevel(ctx, userID, card.LevelID)
+			if err != nil {
+				return err
+			}
+			if !allowed {
+				return ErrLevelAccessRequired
+			}
+		}
 
 		localDate, _, dayEndUTC := activity.LocalDay(now, cfg.Timezone)
 		localDayStr = localDate.Format("2006-01-02")
@@ -427,8 +436,18 @@ func (s *service) buildIdempotentReviewResponse(ctx context.Context, userID uuid
 }
 
 func (s *service) GetTopicStatus(ctx context.Context, userID, topicID uuid.UUID) (TopicEnrollmentStatus, error) {
-	if _, err := s.repo.GetTopicInfo(ctx, topicID); err != nil {
+	topic, err := s.repo.GetTopicInfo(ctx, topicID)
+	if err != nil {
 		return TopicEnrollmentStatus{}, err
+	}
+	if topic.LevelID != uuid.Nil {
+		allowed, err := s.levelAccess.CanAccessLevel(ctx, userID, topic.LevelID)
+		if err != nil {
+			return TopicEnrollmentStatus{}, err
+		}
+		if !allowed {
+			return TopicEnrollmentStatus{}, ErrLevelAccessRequired
+		}
 	}
 	cfg, err := s.repo.GetUserConfig(ctx, userID)
 	if err != nil {
@@ -588,12 +607,10 @@ func (s *service) GetStats(ctx context.Context, userID uuid.UUID) (StatsData, er
 	for _, r := range rows {
 		byCode[r.LevelCode] = r
 	}
-	mastery := make([]LevelMastery, 0, len(CanonicalJLPTLevels))
+	mastery := make([]LevelMastery, 0, len(rows))
 	for _, code := range CanonicalJLPTLevels {
 		if m, ok := byCode[code]; ok {
 			mastery = append(mastery, m)
-		} else {
-			mastery = append(mastery, LevelMastery{LevelCode: code})
 		}
 	}
 

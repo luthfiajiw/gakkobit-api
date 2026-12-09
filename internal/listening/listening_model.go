@@ -372,6 +372,7 @@ type AttemptRow struct {
 	ID           uuid.UUID
 	UserID       uuid.UUID
 	SetID        uuid.UUID
+	LevelID      uuid.UUID
 	SetTitle     string
 	SetLevel     string
 	SetItemType  ItemType

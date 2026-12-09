@@ -24,7 +24,7 @@ func execSQL(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 }
 
 func TestSRSDatabaseEndToEnd(t *testing.T) {
-	pool := testdb.New(t, 27)
+	pool := testdb.New(t, 31)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -310,7 +310,7 @@ func TestSRSMigration25BackfillCleanupAndRoundtrip(t *testing.T) {
 }
 
 func TestSRSKanjiSetUnifiedSessionAndReview(t *testing.T) {
-	pool := testdb.New(t, 27)
+	pool := testdb.New(t, 31)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -387,7 +387,7 @@ func TestSRSKanjiSetUnifiedSessionAndReview(t *testing.T) {
 }
 
 func TestSRSGrammarTopicUnifiedSessionAndReview(t *testing.T) {
-	pool := testdb.New(t, 27)
+	pool := testdb.New(t, 31)
 	ctx := context.Background()
 
 	userID := uuid.New()
