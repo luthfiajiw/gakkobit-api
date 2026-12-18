@@ -1,0 +1,1 @@
+DROP TABLE achievement_target_audit, achievement_target_overrides;

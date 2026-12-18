@@ -14,13 +14,16 @@ import (
 
 	"nihon-no-hikari-api/config"
 	_ "nihon-no-hikari-api/docs"
+	"nihon-no-hikari-api/internal/achievement"
 	"nihon-no-hikari-api/internal/activity"
 	"nihon-no-hikari-api/internal/auth"
+	"nihon-no-hikari-api/internal/certificate"
 	"nihon-no-hikari-api/internal/course"
 	"nihon-no-hikari-api/internal/grammar"
 	"nihon-no-hikari-api/internal/jlpt"
 	"nihon-no-hikari-api/internal/kanji"
 	"nihon-no-hikari-api/internal/kotoba"
+	"nihon-no-hikari-api/internal/league"
 	"nihon-no-hikari-api/internal/listening"
 	"nihon-no-hikari-api/internal/notification"
 	"nihon-no-hikari-api/internal/question"
@@ -215,6 +218,14 @@ func main() {
 	activityHandler.RegisterRoutes(app)
 	srsHandler.RegisterRoutes(app)
 	notificationHandler.RegisterRoutes(app)
+	activity.RegisterXPSummary(app, activityService, pool, authMiddleware)
+	achievementService := achievement.NewService(achievement.NewRepository(pool))
+	achievementService.RegisterRoutes(app, authMiddleware)
+	leagueService := league.NewService(tx, league.NewRepository(pool))
+	league.RegisterRoutes(app, leagueService, authMiddleware)
+	certificateService := certificate.NewService(tx, certificate.NewRepository(pool), cfg.AppBaseURL)
+	certificateService.ConfigureIssuance(cfg.CertificateIssuance, storage, cfg.CertificateBucket)
+	certificateService.RegisterRoutes(app, authMiddleware)
 
 	signalCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
@@ -229,6 +240,9 @@ func main() {
 		runWorkers: []func(context.Context){
 			kotobaService.RunCleanup,
 			notificationService.RunWorker,
+			achievementService.RunWorker,
+			leagueService.RunWorker,
+			certificateService.RunWorker,
 		},
 		closeDB: pool.Close,
 	}); err != nil {

@@ -377,6 +377,33 @@ func (r *dbRepository) GetCourseDetail(ctx context.Context, courseID, userID uui
 		return nil, err
 	}
 	course.Modules = modules
+	if _, err := r.q.Exec(ctx, "SELECT record_course_completion($1,$2)", userID, courseID); err != nil {
+		return nil, err
+	}
+	if err := r.q.QueryRow(ctx, `SELECT (SELECT completed_at FROM course_completions WHERE user_id=$1 AND course_id=$2)`, userID, courseID).
+		Scan(&course.Progress.CompletedAt); err != nil {
+		return nil, err
+	}
+	p := &course.Progress
+	p.IsCompleted = p.CompletedAt != nil
+	for _, m := range modules {
+		if m.IsMandatory {
+			p.MandatoryModules++
+			if m.Status == model.StatusCompleted {
+				p.CompletedMandatoryModules++
+			}
+		} else {
+			p.OptionalModules++
+			if m.Status == model.StatusCompleted {
+				p.CompletedOptionalModules++
+			}
+		}
+	}
+	if p.IsCompleted {
+		p.CompletionPercentage = 100
+	} else if p.MandatoryModules > 0 {
+		p.CompletionPercentage = 100 * p.CompletedMandatoryModules / p.MandatoryModules
+	}
 
 	return &course, nil
 }

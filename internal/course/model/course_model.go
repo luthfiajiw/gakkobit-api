@@ -2,6 +2,7 @@ package model
 
 import (
 	"github.com/google/uuid"
+	"time"
 )
 
 type CourseLevel struct {
@@ -22,15 +23,26 @@ type Course struct {
 }
 
 type CourseDetail struct {
-	ID           uuid.UUID   `json:"id"`
-	Slug         string      `json:"slug"`
-	Title        string      `json:"title"`
-	Description  *string     `json:"description"`
-	ThumbnailUrl *string     `json:"thumbnail_url"`
-	TotalMinutes int32       `json:"total_minutes"`
-	TotalLessons int32       `json:"total_lessons"`
-	Level        CourseLevel `json:"level"`
-	Modules      []Module    `json:"modules"`
+	ID           uuid.UUID      `json:"id"`
+	Slug         string         `json:"slug"`
+	Title        string         `json:"title"`
+	Description  *string        `json:"description"`
+	ThumbnailUrl *string        `json:"thumbnail_url"`
+	TotalMinutes int32          `json:"total_minutes"`
+	TotalLessons int32          `json:"total_lessons"`
+	Level        CourseLevel    `json:"level"`
+	Modules      []Module       `json:"modules"`
+	Progress     CourseProgress `json:"progress"`
+}
+
+type CourseProgress struct {
+	MandatoryModules          int        `json:"mandatory_modules"`
+	CompletedMandatoryModules int        `json:"completed_mandatory_modules"`
+	OptionalModules           int        `json:"optional_modules"`
+	CompletedOptionalModules  int        `json:"completed_optional_modules"`
+	IsCompleted               bool       `json:"is_completed"`
+	CompletedAt               *time.Time `json:"completed_at"`
+	CompletionPercentage      int        `json:"completion_percentage"`
 }
 
 type Status string

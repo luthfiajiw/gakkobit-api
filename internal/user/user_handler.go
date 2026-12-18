@@ -36,6 +36,7 @@ func NewHandler(pool *pgxpool.Pool, service Service, authMiddleware middleware.M
 }
 
 func (h *Handler) RegisterRoutes(app *fiber.App) {
+	h.registerSocialRoutes(app)
 	// Regular user profile endpoints
 	userGroup := app.Group("/api/v1/user", h.middleware.AuthMiddleware())
 	userGroup.Get("/profile", h.getProfile)

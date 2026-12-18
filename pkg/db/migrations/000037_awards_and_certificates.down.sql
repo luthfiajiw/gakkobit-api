@@ -1,0 +1,1 @@
+DROP TABLE certificate_audit, certificate_corrections, course_certificates, achievement_showcases, achievement_awards;

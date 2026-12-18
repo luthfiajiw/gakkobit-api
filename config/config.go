@@ -26,6 +26,8 @@ type Config struct {
 	KotobaCoverBucket      string        `envconfig:"SUPABASE_KOTOBA_COVER_BUCKET" default:"kotoba-covers"`
 	ChoukaiAudioBucket     string        `envconfig:"SUPABASE_CHOUKAI_AUDIO_BUCKET" default:"choukai-audio"`
 	ChoukaiImageBucket     string        `envconfig:"SUPABASE_CHOUKAI_IMAGE_BUCKET" default:"choukai-images"`
+	CertificateBucket      string        `envconfig:"SUPABASE_CERTIFICATE_BUCKET"`
+	CertificateIssuance    bool          `envconfig:"FEATURE_CERTIFICATES" default:"true"`
 	SMTPHost               string        `envconfig:"SMTP_HOST"`
 	SMTPPort               string        `envconfig:"SMTP_PORT" default:"587"`
 	SMTPUsername           string        `envconfig:"SMTP_USER"`

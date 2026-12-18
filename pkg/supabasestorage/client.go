@@ -102,6 +102,37 @@ func (c *Client) Upload(ctx context.Context, bucket, path, mime string, body io.
 	status, err := c.request(ctx, http.MethodPost, "object/"+escapedPath(bucket, path), mime, body)
 	return checkStatus(status, err)
 }
+
+// Replace updates an existing object using the service role client.
+func (c *Client) Replace(ctx context.Context, bucket, path, mime string, body io.Reader) error {
+	status, err := c.request(ctx, http.MethodPut, "object/"+escapedPath(bucket, path), mime, body)
+	return checkStatus(status, err)
+}
+
+func (c *Client) ReadPrivate(ctx context.Context, bucket, path string, limit int64) ([]byte, error) {
+	if !c.Enabled() {
+		return nil, ErrDisabled
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/storage/v1/object/authenticated/"+escapedPath(bucket, path), nil)
+	if err != nil {
+		return nil, errors.New("cannot create private storage request")
+	}
+	request.Header.Set("Authorization", "Bearer "+c.key)
+	request.Header.Set("apikey", c.key)
+	response, err := c.http.Do(request)
+	if err != nil {
+		return nil, errors.New("private storage request failed")
+	}
+	defer response.Body.Close()
+	if err := checkStatus(response.StatusCode, nil); err != nil {
+		return nil, err
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	if err != nil || int64(len(data)) > limit {
+		return nil, errors.New("invalid private storage response")
+	}
+	return data, nil
+}
 func (c *Client) Delete(ctx context.Context, bucket, path string) error {
 	body, _ := json.Marshal(map[string]any{"prefixes": []string{path}})
 	status, err := c.request(ctx, http.MethodDelete, "object/"+escapedPath(bucket), "application/json", bytes.NewReader(body))
