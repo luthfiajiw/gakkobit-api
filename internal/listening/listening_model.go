@@ -83,6 +83,10 @@ func (AllowAllLevelAccess) CanAccessLevel(context.Context, uuid.UUID, uuid.UUID)
 	return true, nil
 }
 
+type MistakeRecorder interface {
+	RecordListeningAnswer(ctx context.Context, userID, itemID uuid.UUID, levelCode string, itemType ItemType, isCorrect bool) error
+}
+
 type MediaStorage interface {
 	Enabled() bool
 	Upload(ctx context.Context, bucket, path, mime string, body io.Reader) error

@@ -2,6 +2,7 @@ package question
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"time"
@@ -177,8 +178,9 @@ func (r SubmitAnswerRequest) hasResponse() bool {
 }
 
 type AnswerResult struct {
-	QuestionID   uuid.UUID `json:"question_id"`
-	Skill        Skill     `json:"skill"`
+	QuestionID   uuid.UUID    `json:"question_id"`
+	QuestionType QuestionType `json:"-"`
+	Skill        Skill        `json:"skill"`
 	IsCorrect    bool      `json:"is_correct"`
 	EarnedPoints int16     `json:"earned_points"`
 	MaxPoints    int16     `json:"max_points"`
@@ -214,4 +216,8 @@ type SubmitAttemptResponse struct {
 	Success bool          `json:"success"`
 	Message string        `json:"message"`
 	Data    AttemptResult `json:"data"`
+}
+
+type MistakeRecorder interface {
+	RecordLessonMistake(ctx context.Context, userID, questionID uuid.UUID) error
 }

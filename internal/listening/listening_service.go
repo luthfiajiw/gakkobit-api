@@ -36,18 +36,24 @@ type Service interface {
 	UpdateSet(ctx context.Context, userID, setID uuid.UUID, in SetInput) (AdminSetDetail, error)
 	DeleteSet(ctx context.Context, setID uuid.UUID) error
 	RenderSetAudio(ctx context.Context, userID, setID uuid.UUID) (RenderAudioData, error)
+	SetMistakeRecorder(r MistakeRecorder)
 }
 
 type service struct {
-	tx          db.WithTx
-	repo        Repository
-	activity    activity.Recorder
-	levelAccess LevelAccessChecker
-	tts         TTSRenderer
-	storage     MediaStorage
-	audioBucket string
-	imageBucket string
-	clock       func() time.Time
+	tx              db.WithTx
+	repo            Repository
+	activity        activity.Recorder
+	levelAccess     LevelAccessChecker
+	mistakeRecorder MistakeRecorder
+	tts             TTSRenderer
+	storage         MediaStorage
+	audioBucket     string
+	imageBucket     string
+	clock           func() time.Time
+}
+
+func (s *service) SetMistakeRecorder(r MistakeRecorder) {
+	s.mistakeRecorder = r
 }
 
 func NewService(
@@ -363,6 +369,9 @@ func (s *service) AnswerPracticeItem(ctx context.Context, userID, attemptID uuid
 			Script:          target.Script,
 			ExplanationHTML: target.ExplanationHTML,
 		}
+		if s.mistakeRecorder != nil {
+			_ = s.mistakeRecorder.RecordListeningAnswer(ctx, userID, target.ID, att.SetLevel, target.ItemType, isCorrect)
+		}
 		return nil
 	})
 	return out, err
@@ -508,6 +517,9 @@ func (s *service) SubmitAttempt(ctx context.Context, userID, attemptID uuid.UUID
 			Script:            it.Script,
 			ExplanationHTML:   it.ExplanationHTML,
 		})
+		if s.mistakeRecorder != nil && attRow.Mode == AttemptModeSimulation {
+			_ = s.mistakeRecorder.RecordListeningAnswer(ctx, userID, it.ID, attRow.SetLevel, it.ItemType, isCorrect)
+		}
 	}
 
 	return SubmitAttemptData{

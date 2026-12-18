@@ -30,6 +30,7 @@ func (h *Handler) RegisterRoutes(app *fiber.App) {
 	student.Get("/topics/:id", h.studentGetTopic)
 	student.Get("/points", h.studentListPoints)
 	student.Get("/points/:id", h.studentGetPoint)
+	student.Post("/points/:id/star-check", h.studentCheckStar)
 
 	admin := app.Group("/api/v1/admin/grammar", h.middleware.AuthMiddleware(), h.middleware.RequireRole("Admin"))
 	admin.Get("/topics", h.adminListTopics)
@@ -224,6 +225,27 @@ func (h *Handler) studentGetPoint(c fiber.Ctx) error {
 		return respondError(c, err)
 	}
 	return c.JSON(PointDetailResponse{Success: true, Data: detail})
+}
+
+func (h *Handler) studentCheckStar(c fiber.Ctx) error {
+	c.Set("Cache-Control", "no-store")
+	userID, err := getUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(ErrorResponse{Success: false, Error: err.Error()})
+	}
+	pointID, err := parseUUIDParam(c, "pola tata bahasa")
+	if err != nil {
+		return respondError(c, err)
+	}
+	req, err := decodeStrictJSON[StarCheckRequest](c)
+	if err != nil {
+		return respondError(c, err)
+	}
+	data, err := h.service.CheckStar(c.Context(), userID, pointID, req)
+	if err != nil {
+		return respondError(c, err)
+	}
+	return c.JSON(StarCheckResponse{Success: true, Data: data})
 }
 
 // adminListTopics godoc

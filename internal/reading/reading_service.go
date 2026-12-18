@@ -17,6 +17,8 @@ type Service interface {
 	// Student operations
 	ListStudent(ctx context.Context, userID uuid.UUID, f Filter) ([]ReadingSummary, utils.PaginationMeta, error)
 	GetStudentDetail(ctx context.Context, userID, id uuid.UUID) (ReadingDetail, error)
+	CheckAnswers(ctx context.Context, userID, readingID uuid.UUID, req CheckAnswersRequest) (CheckAnswersData, error)
+	SetMistakeRecorder(r MistakeRecorder)
 
 	// Admin operations
 	Preview(ctx context.Context, in PreviewInput) (PreviewData, error)
@@ -28,11 +30,16 @@ type Service interface {
 }
 
 type service struct {
-	tx          db.WithTx
-	repo        Repository
-	tokenizer   jatokenizer.Tokenizer
-	levelAccess LevelAccessChecker
-	clock       func() time.Time
+	tx              db.WithTx
+	repo            Repository
+	tokenizer       jatokenizer.Tokenizer
+	levelAccess     LevelAccessChecker
+	mistakeRecorder MistakeRecorder
+	clock           func() time.Time
+}
+
+func (s *service) SetMistakeRecorder(r MistakeRecorder) {
+	s.mistakeRecorder = r
 }
 
 func NewService(tx db.WithTx, repo Repository, tokenizer jatokenizer.Tokenizer, levelAccess LevelAccessChecker) Service {
@@ -130,6 +137,52 @@ func (s *service) GetStudentDetail(ctx context.Context, userID, id uuid.UUID) (R
 	}
 	detail.Questions = questions
 	return detail, nil
+}
+
+func (s *service) CheckAnswers(ctx context.Context, userID, readingID uuid.UUID, req CheckAnswersRequest) (CheckAnswersData, error) {
+	if len(req.Answers) == 0 {
+		return CheckAnswersData{}, FieldErrors{"answers": "Kirim minimal satu jawaban."}
+	}
+	detail, err := s.GetStudentDetail(ctx, userID, readingID)
+	if err != nil {
+		return CheckAnswersData{}, err
+	}
+	qMap := make(map[uuid.UUID]ReadingQuestion, len(detail.Questions))
+	for _, q := range detail.Questions {
+		qMap[q.ID] = q
+	}
+
+	results := make([]CheckAnswerResult, 0, len(req.Answers))
+	correctCount := 0
+	for _, ans := range req.Answers {
+		q, ok := qMap[ans.QuestionID]
+		if !ok {
+			return CheckAnswersData{}, FieldErrors{"answers": "Soal tidak ditemukan pada bacaan ini."}
+		}
+		if int(ans.SelectedIndex) < 0 || int(ans.SelectedIndex) >= len(q.Options) {
+			return CheckAnswersData{}, FieldErrors{"answers": "selected_index di luar jangkauan pilihan."}
+		}
+		isCorrect := ans.SelectedIndex == q.CorrectIndex
+		if isCorrect {
+			correctCount++
+		}
+		if s.mistakeRecorder != nil {
+			_ = s.mistakeRecorder.RecordReadingAnswer(ctx, userID, q.ID, detail.Level, isCorrect)
+		}
+		results = append(results, CheckAnswerResult{
+			QuestionID:    q.ID,
+			SelectedIndex: ans.SelectedIndex,
+			IsCorrect:     isCorrect,
+			CorrectIndex:  q.CorrectIndex,
+			Explanation:   q.Explanation,
+		})
+	}
+	return CheckAnswersData{
+		ReadingID:    readingID,
+		Total:        len(results),
+		CorrectCount: correctCount,
+		Results:      results,
+	}, nil
 }
 
 func (s *service) Preview(ctx context.Context, in PreviewInput) (PreviewData, error) {

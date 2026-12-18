@@ -30,6 +30,8 @@ const (
 	KindReadingComplete  = "reading_complete"
 	KindListeningAttempt = "listening_attempt"
 	KindSpeakingPractice = "speaking_practice"
+	KindJLPTMockAttempt  = "jlpt_mock_attempt"
+	KindMistakeReview    = "mistake_review"
 
 	XPSRSReview        int16 = 1
 	XPSRSNew           int16 = 2
@@ -222,7 +224,8 @@ type StreakState struct {
 func isValidKind(kind string) bool {
 	switch kind {
 	case KindSRSReview, KindSRSNew, KindLessonComplete, KindQuizAttempt, KindBackfill,
-		KindKanjiPractice, KindGrammarPractice, KindReadingComplete, KindListeningAttempt, KindSpeakingPractice:
+		KindKanjiPractice, KindGrammarPractice, KindReadingComplete, KindListeningAttempt, KindSpeakingPractice,
+		KindJLPTMockAttempt, KindMistakeReview:
 		return true
 	default:
 		return false

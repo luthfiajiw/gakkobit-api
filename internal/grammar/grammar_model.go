@@ -122,6 +122,79 @@ type PointDetail struct {
 	UpdatedAt       time.Time             `json:"updated_at"`
 }
 
+type MistakeRecorder interface {
+	RecordGrammarStarAnswer(ctx context.Context, userID, grammarPointID, exampleID uuid.UUID, levelCode string, isCorrect bool) error
+}
+
+type StarWindow struct {
+	Prefix         string
+	Suffix         string
+	ExpectedTokens []string
+	StarPosition   int
+}
+
+// ComputeStarWindow deterministically derives the 4-token ★ window and star position
+// from an example's tokens and highlight_text so backend and frontend always agree.
+func ComputeStarWindow(tokens []string, highlightText string) (StarWindow, bool) {
+	n := len(tokens)
+	if n < 4 {
+		return StarWindow{}, false
+	}
+	hi := -1
+	ht := strings.TrimSpace(highlightText)
+	if ht != "" {
+		for i, tok := range tokens {
+			if strings.Contains(tok, ht) {
+				hi = i
+				break
+			}
+		}
+	}
+	windowStart := 0
+	if hi >= 0 {
+		windowStart = hi - 1
+		if windowStart < 0 {
+			windowStart = 0
+		}
+		if windowStart > n-4 {
+			windowStart = n - 4
+		}
+	}
+	expected := make([]string, 4)
+	copy(expected, tokens[windowStart:windowStart+4])
+	starPos := 2
+	if hi >= windowStart && hi < windowStart+4 {
+		starPos = hi - windowStart
+	}
+	return StarWindow{
+		Prefix:         strings.Join(tokens[:windowStart], ""),
+		Suffix:         strings.Join(tokens[windowStart+4:], ""),
+		ExpectedTokens: expected,
+		StarPosition:   starPos,
+	}, true
+}
+
+type StarCheckRequest struct {
+	ExampleID    uuid.UUID `json:"example_id"`
+	PlacedTokens []string  `json:"placed_tokens"`
+}
+
+type StarCheckData struct {
+	GrammarPointID    uuid.UUID `json:"grammar_point_id"`
+	ExampleID         uuid.UUID `json:"example_id"`
+	IsCorrect         bool      `json:"is_correct"`
+	ExpectedTokens    []string  `json:"expected_tokens"`
+	StarPosition      int       `json:"star_position"`
+	ExpectedStarToken string    `json:"expected_star_token"`
+	Japanese          string    `json:"japanese"`
+	Indonesian        string    `json:"indonesian"`
+}
+
+type StarCheckResponse struct {
+	Success bool          `json:"success"`
+	Data    StarCheckData `json:"data"`
+}
+
 type AdminTopic struct {
 	ID          uuid.UUID `json:"id"`
 	Title       string    `json:"title"`

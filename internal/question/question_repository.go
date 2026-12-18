@@ -829,6 +829,7 @@ func (r *dbRepository) SubmitAttempt(ctx context.Context, questionSetID, attempt
 
 		results = append(results, AnswerResult{
 			QuestionID:   item.ID,
+			QuestionType: item.QuestionType,
 			Skill:        item.Skill,
 			IsCorrect:    isCorrect,
 			EarnedPoints: earned,

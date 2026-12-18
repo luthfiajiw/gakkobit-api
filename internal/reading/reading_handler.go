@@ -28,6 +28,7 @@ func (h *Handler) RegisterRoutes(app *fiber.App) {
 	student := app.Group("/api/v1/readings", h.middleware.AuthMiddleware())
 	student.Get("", h.studentList)
 	student.Get("/:id", h.studentDetail)
+	student.Post("/:id/check", h.studentCheckAnswers)
 
 	// Register static /preview before parameterized /:id.
 	admin := app.Group("/api/v1/admin/readings", h.middleware.AuthMiddleware(), h.middleware.RequireRole("Admin"))
@@ -151,6 +152,27 @@ func (h *Handler) studentDetail(c fiber.Ctx) error {
 		return respondError(c, err)
 	}
 	return c.JSON(ReadingDetailResponse{Success: true, Data: detail})
+}
+
+func (h *Handler) studentCheckAnswers(c fiber.Ctx) error {
+	c.Set("Cache-Control", "no-store")
+	userID, err := getUserID(c)
+	if err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(ErrorResponse{Success: false, Error: err.Error()})
+	}
+	id, err := parseUUIDParam(c)
+	if err != nil {
+		return respondError(c, err)
+	}
+	req, err := decodeStrictJSON[CheckAnswersRequest](c)
+	if err != nil {
+		return respondError(c, err)
+	}
+	data, err := h.service.CheckAnswers(c.Context(), userID, id, req)
+	if err != nil {
+		return respondError(c, err)
+	}
+	return c.JSON(CheckAnswersResponse{Success: true, Data: data})
 }
 
 // adminPreview godoc

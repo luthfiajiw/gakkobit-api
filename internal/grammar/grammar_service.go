@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"nihon-no-hikari-api/internal/activity"
@@ -18,6 +19,8 @@ type Service interface {
 	GetStudentTopic(ctx context.Context, userID, topicID uuid.UUID) (TopicDetail, error)
 	ListStudentPoints(ctx context.Context, f PointFilter) ([]PointSummary, utils.PaginationMeta, error)
 	GetStudentPoint(ctx context.Context, userID, pointID uuid.UUID) (PointDetail, error)
+	CheckStar(ctx context.Context, userID, pointID uuid.UUID, req StarCheckRequest) (StarCheckData, error)
+	SetMistakeRecorder(r MistakeRecorder)
 	ResolveTopicForSRS(ctx context.Context, topicID uuid.UUID) (ResolvedTopic, error)
 
 	// Admin topic operations
@@ -36,10 +39,15 @@ type Service interface {
 }
 
 type service struct {
-	tx          db.WithTx
-	repo        Repository
-	levelAccess LevelAccessChecker
-	clock       func() time.Time
+	tx              db.WithTx
+	repo            Repository
+	levelAccess     LevelAccessChecker
+	mistakeRecorder MistakeRecorder
+	clock           func() time.Time
+}
+
+func (s *service) SetMistakeRecorder(r MistakeRecorder) {
+	s.mistakeRecorder = r
 }
 
 func NewService(tx db.WithTx, repo Repository, levelAccess LevelAccessChecker) Service {
@@ -201,6 +209,56 @@ func (s *service) GetStudentPoint(ctx context.Context, userID, pointID uuid.UUID
 	detail.Examples = examples
 	detail.RelatedPoints = related
 	return detail, nil
+}
+
+func (s *service) CheckStar(ctx context.Context, userID, pointID uuid.UUID, req StarCheckRequest) (StarCheckData, error) {
+	if req.ExampleID == uuid.Nil {
+		return StarCheckData{}, FieldErrors{"example_id": "example_id wajib diisi."}
+	}
+	if len(req.PlacedTokens) != 4 {
+		return StarCheckData{}, FieldErrors{"placed_tokens": "placed_tokens harus berisi tepat 4 token."}
+	}
+	detail, err := s.GetStudentPoint(ctx, userID, pointID)
+	if err != nil {
+		return StarCheckData{}, err
+	}
+	var target *GrammarExample
+	for i := range detail.Examples {
+		if detail.Examples[i].ID == req.ExampleID {
+			target = &detail.Examples[i]
+			break
+		}
+	}
+	if target == nil {
+		return StarCheckData{}, ErrPointNotFound
+	}
+	win, ok := ComputeStarWindow(target.Tokens, target.HighlightText)
+	if !ok {
+		return StarCheckData{}, FieldErrors{"example_id": "Contoh kalimat ini tidak memiliki cukup token untuk latihan ★."}
+	}
+
+	isCorrect := true
+	for i := 0; i < 4; i++ {
+		if strings.TrimSpace(req.PlacedTokens[i]) != strings.TrimSpace(win.ExpectedTokens[i]) {
+			isCorrect = false
+			break
+		}
+	}
+
+	if s.mistakeRecorder != nil {
+		_ = s.mistakeRecorder.RecordGrammarStarAnswer(ctx, userID, pointID, target.ID, detail.Level, isCorrect)
+	}
+
+	return StarCheckData{
+		GrammarPointID:    pointID,
+		ExampleID:         target.ID,
+		IsCorrect:         isCorrect,
+		ExpectedTokens:    win.ExpectedTokens,
+		StarPosition:      win.StarPosition,
+		ExpectedStarToken: win.ExpectedTokens[win.StarPosition],
+		Japanese:          target.Japanese,
+		Indonesian:        target.Indonesian,
+	}, nil
 }
 
 func (s *service) ResolveTopicForSRS(ctx context.Context, topicID uuid.UUID) (ResolvedTopic, error) {

@@ -20,6 +20,7 @@ type Service interface {
 	StartAttempt(ctx context.Context, questionSetID, userID uuid.UUID) (*StartAttemptResponse, error)
 	AbandonAttempt(ctx context.Context, questionSetID, attemptID, userID uuid.UUID) (*AbandonAttemptResponse, error)
 	SubmitAttempt(ctx context.Context, questionSetID, attemptID, userID uuid.UUID, req SubmitAttemptRequest) (*SubmitAttemptResponse, error)
+	SetMistakeRecorder(r MistakeRecorder)
 }
 
 func (s *service) GetQuestionSetDetail(ctx context.Context, questionSetID, userID uuid.UUID) (*QuestionSetDetailResponse, error) {
@@ -38,6 +39,11 @@ type service struct {
 	tx               db.WithTx
 	repository       Repository
 	activityRecorder activity.Recorder
+	mistakeRecorder  MistakeRecorder
+}
+
+func (s *service) SetMistakeRecorder(r MistakeRecorder) {
+	s.mistakeRecorder = r
 }
 
 func NewService(tx db.WithTx, repository Repository, recorders ...activity.Recorder) Service {
@@ -101,6 +107,15 @@ func (s *service) SubmitAttempt(ctx context.Context, questionSetID, attemptID, u
 	result, err := s.repository.SubmitAttempt(ctx, questionSetID, attemptID, userID, req)
 	if err != nil {
 		return nil, err
+	}
+	if s.mistakeRecorder != nil {
+		for _, ans := range result.Answers {
+			if !ans.IsCorrect && ans.QuestionType == QuestionTypeMultipleChoice {
+				if recErr := s.mistakeRecorder.RecordLessonMistake(ctx, userID, ans.QuestionID); recErr != nil {
+					slog.Error("failed to record lesson mistake", "user_id", userID, "question_id", ans.QuestionID, "error", recErr)
+				}
+			}
+		}
 	}
 	if s.activityRecorder != nil {
 		var summary *activity.AwardSummary

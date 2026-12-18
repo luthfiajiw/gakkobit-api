@@ -136,7 +136,8 @@ func (r *dbRepository) GetProfile(ctx context.Context, userID uuid.UUID, current
 	userQuery := `
 		SELECT id, email, display_name, avatar_url, role, password_hash,
 		       timezone, timezone_manually_set, daily_new_limit, daily_xp_goal,
-		       email_reminder_enabled, email_reminder_hour
+		       email_reminder_enabled, email_reminder_hour,
+		       placement_level, placement_completed_at, placement_onboarding_dismissed_at
 		FROM users
 		WHERE id = $1
 	`
@@ -153,6 +154,9 @@ func (r *dbRepository) GetProfile(ctx context.Context, userID uuid.UUID, current
 		&profile.DailyXPGoal,
 		&profile.EmailReminderEnabled,
 		&profile.EmailReminderHour,
+		&profile.PlacementLevel,
+		&profile.PlacementCompletedAt,
+		&profile.PlacementOnboardingDismissedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

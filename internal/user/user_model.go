@@ -79,9 +79,12 @@ type ProfileData struct {
 	TimezoneManuallySet  bool                    `json:"timezone_manually_set"`
 	DailyNewLimit        int16                   `json:"daily_new_limit"`
 	DailyXPGoal          int16                   `json:"daily_xp_goal"`
-	EmailReminderEnabled bool                    `json:"email_reminder_enabled"`
-	EmailReminderHour    int16                   `json:"email_reminder_hour"`
-	Sessions             []ProfileSessionSummary `json:"sessions"`
+	EmailReminderEnabled           bool                    `json:"email_reminder_enabled"`
+	EmailReminderHour              int16                   `json:"email_reminder_hour"`
+	PlacementLevel                 *string                 `json:"placement_level"`
+	PlacementCompletedAt           *time.Time              `json:"placement_completed_at"`
+	PlacementOnboardingDismissedAt *time.Time              `json:"placement_onboarding_dismissed_at"`
+	Sessions                       []ProfileSessionSummary `json:"sessions"`
 }
 
 type UserPreferences struct {

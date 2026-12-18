@@ -18,6 +18,7 @@ import (
 	"nihon-no-hikari-api/internal/auth"
 	"nihon-no-hikari-api/internal/course"
 	"nihon-no-hikari-api/internal/grammar"
+	"nihon-no-hikari-api/internal/jlpt"
 	"nihon-no-hikari-api/internal/kanji"
 	"nihon-no-hikari-api/internal/kotoba"
 	"nihon-no-hikari-api/internal/listening"
@@ -83,6 +84,9 @@ func main() {
 	grammarRepo := grammar.NewRepository(pool)
 	readingRepo := reading.NewRepository(pool)
 	listeningRepo := listening.NewRepository(pool)
+	jlptRepo := jlpt.NewRepository(pool)
+	jlptMistakesRepo := jlpt.NewMistakesRepository(pool)
+	jlptPlacementRepo := jlpt.NewPlacementRepository(pool)
 	speakingRepo := speaking.NewRepository(pool)
 	activityRepo := activity.NewRepository(pool)
 	srsRepo := srs.NewRepository(pool)
@@ -118,6 +122,14 @@ func main() {
 	readingService := reading.NewService(tx, readingRepo, jaTokenizer, levelAccess)
 	azureTTS := listening.NewAzureTTSRenderer(cfg.AzureSpeechKey, cfg.AzureSpeechRegion, nil)
 	listeningService := listening.NewService(tx, listeningRepo, activityService, levelAccess, azureTTS, storage, cfg.ChoukaiAudioBucket, cfg.ChoukaiImageBucket)
+	jlptService := jlpt.NewService(tx, jlptRepo, activityService, levelAccess, azureTTS, storage, cfg.ChoukaiAudioBucket, cfg.ChoukaiImageBucket)
+	jlptMistakesService := jlpt.NewMistakesService(tx, jlptMistakesRepo, activityService, storage)
+	jlptPlacementService := jlpt.NewPlacementService(tx, jlptPlacementRepo, jlptRepo, jlptMistakesService, storage)
+	jlptService.SetMistakesService(jlptMistakesService)
+	questionService.SetMistakeRecorder(jlptMistakesService)
+	listeningService.SetMistakeRecorder(jlptMistakesService)
+	readingService.SetMistakeRecorder(jlptMistakesService)
+	grammarService.SetMistakeRecorder(jlptMistakesService)
 	kanjiSetResolver := srs.KanjiSetResolverFunc(func(ctx context.Context, setID uuid.UUID) (srs.KanjiSetInfo, error) {
 		resolved, err := kanjiService.ResolveSet(ctx, setID)
 		if err != nil {
@@ -172,6 +184,7 @@ func main() {
 	grammarHandler := grammar.NewHandler(grammarService, authMiddleware)
 	readingHandler := reading.NewHandler(readingService, authMiddleware)
 	listeningHandler := listening.NewHandler(listeningService, authMiddleware)
+	jlptHandler := jlpt.NewHandler(jlptService, authMiddleware)
 	speakingHandler := speaking.NewHandler(speakingService, authMiddleware)
 	activityHandler := activity.NewHandler(activityService, authMiddleware)
 	srsHandler := srs.NewHandler(srsService, authMiddleware)
@@ -195,6 +208,9 @@ func main() {
 	grammarHandler.RegisterRoutes(app)
 	readingHandler.RegisterRoutes(app)
 	listeningHandler.RegisterRoutes(app)
+	jlptHandler.RegisterRoutes(app)
+	jlptHandler.RegisterMistakeRoutes(app, jlptMistakesService)
+	jlptHandler.RegisterPlacementRoutes(app, jlptPlacementService)
 	speakingHandler.RegisterRoutes(app)
 	activityHandler.RegisterRoutes(app)
 	srsHandler.RegisterRoutes(app)

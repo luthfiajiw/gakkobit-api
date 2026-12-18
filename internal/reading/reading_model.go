@@ -121,6 +121,39 @@ type ReadingDetail struct {
 	UpdatedAt      time.Time         `json:"updated_at"`
 }
 
+type MistakeRecorder interface {
+	RecordReadingAnswer(ctx context.Context, userID, questionID uuid.UUID, levelCode string, isCorrect bool) error
+}
+
+type CheckAnswerInput struct {
+	QuestionID    uuid.UUID `json:"question_id"`
+	SelectedIndex int16     `json:"selected_index"`
+}
+
+type CheckAnswersRequest struct {
+	Answers []CheckAnswerInput `json:"answers"`
+}
+
+type CheckAnswerResult struct {
+	QuestionID    uuid.UUID `json:"question_id"`
+	SelectedIndex int16     `json:"selected_index"`
+	IsCorrect     bool      `json:"is_correct"`
+	CorrectIndex  int16     `json:"correct_index"`
+	Explanation   string    `json:"explanation"`
+}
+
+type CheckAnswersData struct {
+	ReadingID    uuid.UUID           `json:"reading_id"`
+	Total        int                 `json:"total"`
+	CorrectCount int                 `json:"correct_count"`
+	Results      []CheckAnswerResult `json:"results"`
+}
+
+type CheckAnswersResponse struct {
+	Success bool             `json:"success"`
+	Data    CheckAnswersData `json:"data"`
+}
+
 type AdminReadingSummary struct {
 	ID             uuid.UUID `json:"id"`
 	Title          string    `json:"title"`
