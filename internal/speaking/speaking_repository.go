@@ -3,8 +3,10 @@ package speaking
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
+	"nihon-no-hikari-api/internal/activity"
 	"nihon-no-hikari-api/pkg/db"
 	"nihon-no-hikari-api/pkg/utils"
 
@@ -30,6 +32,42 @@ type Repository interface {
 
 type dbRepository struct {
 	q db.Querier
+}
+
+func (r *dbRepository) recordSpeakingHistory(ctx context.Context, completion activity.HistoryCompletion, req RecordResultRequest) (bool, error) {
+	_, itemKey, _ := strings.Cut(req.ItemKey, ":")
+	itemID, _, _ := strings.Cut(itemKey, ":")
+	if id, err := uuid.Parse(itemID); err == nil {
+		err = r.q.QueryRow(ctx, `
+			SELECT v.topic_id, concat_ws(' ', t.title, v.kanji, v.hiragana, v.romaji, v.translation)
+			FROM kotoba_vocabularies v JOIN kotoba_topics t ON t.id = v.topic_id WHERE $1 = 'kotoba' AND v.id = $2
+			UNION ALL
+			SELECT p.id, concat_ws(' ', p.pattern, p.meaning_short)
+			FROM grammar_examples e JOIN grammar_points p ON p.id = e.grammar_point_id WHERE $1 = 'grammar' AND e.id = $2
+			UNION ALL
+			SELECT id, title FROM readings WHERE $1 = 'reading' AND id = $2
+			UNION ALL
+			SELECT s.id, s.title FROM listening_items i JOIN listening_sets s ON s.id = i.set_id WHERE $1 = 'listening' AND i.id = $2
+		`, req.SourceType, id).Scan(&completion.SourceID, &completion.SearchText)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return false, err
+		}
+	}
+	return activity.RecordHistory(ctx, r.q, completion)
+}
+
+func (r *dbRepository) previousSpeakingScore(ctx context.Context, userID, resultID uuid.UUID, req RecordResultRequest) (float64, error) {
+	var score float64
+	err := r.q.QueryRow(ctx, `
+		SELECT (metadata->>'overall_score')::float8
+		FROM learning_activity_logs
+		WHERE user_id = $1 AND origin = 'speaking_result' AND record_id = $2
+		  AND metadata->>'source_type' = $3 AND metadata->>'item_key' = $4
+	`, userID, resultID, req.SourceType, req.ItemKey).Scan(&score)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, FieldErrors{"result_id": "result_id sudah digunakan."}
+	}
+	return score, err
 }
 
 func NewRepository(pool *pgxpool.Pool) Repository {

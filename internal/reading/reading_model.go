@@ -131,7 +131,8 @@ type CheckAnswerInput struct {
 }
 
 type CheckAnswersRequest struct {
-	Answers []CheckAnswerInput `json:"answers"`
+	Answers      []CheckAnswerInput `json:"answers"`
+	CompletionID *uuid.UUID         `json:"completion_id,omitempty"`
 }
 
 type CheckAnswerResult struct {

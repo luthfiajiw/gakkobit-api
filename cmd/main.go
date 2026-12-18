@@ -216,6 +216,7 @@ func main() {
 	jlptHandler.RegisterPlacementRoutes(app, jlptPlacementService)
 	speakingHandler.RegisterRoutes(app)
 	activityHandler.RegisterRoutes(app)
+	activity.RegisterHistory(app, pool, authMiddleware)
 	srsHandler.RegisterRoutes(app)
 	notificationHandler.RegisterRoutes(app)
 	activity.RegisterXPSummary(app, activityService, pool, authMiddleware)

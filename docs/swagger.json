@@ -72,6 +72,174 @@
                 }
             }
         },
+        "/activity/history": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Activity"
+                ],
+                "summary": "Riwayat belajar pengguna",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Judul atau isi kartu",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Jenis aktivitas",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tanggal awal YYYY-MM-DD",
+                        "name": "date_from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tanggal akhir YYYY-MM-DD",
+                        "name": "date_to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah entri (1–100)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cursor halaman berikutnya",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_activity.historyResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/activity/history/srs": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Activity"
+                ],
+                "summary": "Rincian review kartu pada satu tanggal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tanggal YYYY-MM-DD",
+                        "name": "date",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "kotoba, kanji atau grammar",
+                        "name": "item_type",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Isi kartu yang disorot",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Timestamp snapshot yang diberikan pada aksi expand_reviews",
+                        "name": "as_of",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah entri (1–100)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cursor halaman berikutnya",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_activity.historyResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
         "/activity/learning-progress": {
             "get": {
                 "security": [
@@ -2822,6 +2990,52 @@
                     "Admin"
                 ],
                 "summary": "Daftar level untuk admin",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Halaman",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Jumlah per halaman",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Kata kunci pencarian",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "free",
+                            "paid"
+                        ],
+                        "type": "string",
+                        "description": "Filter tipe harga (free, paid)",
+                        "name": "price_type",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "active",
+                            "inactive"
+                        ],
+                        "type": "string",
+                        "description": "Filter status aktif (active, inactive)",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Alternatif filter status aktif (true, false)",
+                        "name": "is_active",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -6360,7 +6574,7 @@
         },
         "/levels": {
             "get": {
-                "description": "Mengambil seluruh level beserta harga dalam urutan order_index untuk publik tanpa autentikasi.",
+                "description": "Mengambil seluruh level aktif (is_active = true) beserta harga dalam urutan order_index untuk publik tanpa autentikasi.",
                 "produces": [
                     "application/json"
                 ],
@@ -8493,6 +8707,15 @@
         "internal_activity.PracticeCompleteRequest": {
             "type": "object",
             "properties": {
+                "attempt_count": {
+                    "type": "integer"
+                },
+                "completion_id": {
+                    "type": "string"
+                },
+                "exercise_type": {
+                    "type": "string"
+                },
                 "item_id": {
                     "type": "string",
                     "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
@@ -8607,6 +8830,103 @@
                 "xp_today": {
                     "type": "integer",
                     "example": 25
+                }
+            }
+        },
+        "internal_activity.historyAction": {
+            "type": "object",
+            "properties": {
+                "as_of": {
+                    "type": "string"
+                },
+                "parent_id": {
+                    "type": "string"
+                },
+                "target": {
+                    "type": "string"
+                },
+                "target_id": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_activity.historyData": {
+            "type": "object",
+            "properties": {
+                "history_may_be_incomplete": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_activity.historyItem"
+                    }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/internal_activity.historyPagination"
+                },
+                "timezone": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_activity.historyItem": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "$ref": "#/definitions/internal_activity.historyAction"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_backfilled": {
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "local_date": {
+                    "type": "string"
+                },
+                "metadata": {
+                    "type": "object"
+                },
+                "occurred_at": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_activity.historyPagination": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "next_cursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_activity.historyResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/internal_activity.historyData"
+                },
+                "success": {
+                    "type": "boolean"
                 }
             }
         },
@@ -8966,6 +9286,9 @@
                     "type": "string",
                     "format": "uuid"
                 },
+                "is_active": {
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -9001,6 +9324,9 @@
                 },
                 "description": {
                     "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string",
@@ -12524,6 +12850,9 @@
                     "type": "string",
                     "example": "おはようございます"
                 },
+                "result_id": {
+                    "type": "string"
+                },
                 "source_type": {
                     "allOf": [
                         {
@@ -13388,6 +13717,15 @@
                 "id": {
                     "type": "string"
                 },
+                "placement_completed_at": {
+                    "type": "string"
+                },
+                "placement_level": {
+                    "type": "string"
+                },
+                "placement_onboarding_dismissed_at": {
+                    "type": "string"
+                },
                 "role": {
                     "$ref": "#/definitions/internal_user.Role"
                 },
@@ -13699,6 +14037,9 @@
                         "$ref": "#/definitions/nihon-no-hikari-api_internal_course_model.Module"
                     }
                 },
+                "progress": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_internal_course_model.CourseProgress"
+                },
                 "slug": {
                     "type": "string"
                 },
@@ -13741,6 +14082,32 @@
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "nihon-no-hikari-api_internal_course_model.CourseProgress": {
+            "type": "object",
+            "properties": {
+                "completed_at": {
+                    "type": "string"
+                },
+                "completed_mandatory_modules": {
+                    "type": "integer"
+                },
+                "completed_optional_modules": {
+                    "type": "integer"
+                },
+                "completion_percentage": {
+                    "type": "integer"
+                },
+                "is_completed": {
+                    "type": "boolean"
+                },
+                "mandatory_modules": {
+                    "type": "integer"
+                },
+                "optional_modules": {
+                    "type": "integer"
                 }
             }
         },

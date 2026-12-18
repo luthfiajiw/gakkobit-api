@@ -147,27 +147,43 @@ func (s *service) CheckAnswers(ctx context.Context, userID, readingID uuid.UUID,
 	if err != nil {
 		return CheckAnswersData{}, err
 	}
+	history, storesHistory := s.repo.(interface {
+		recordReadingHistory(context.Context, activity.HistoryCompletion) (bool, error)
+		previousReadingResult(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (CheckAnswersData, bool, error)
+	})
+	captureHistory := storesHistory && req.CompletionID != nil
+	if captureHistory {
+		saved, found, err := history.previousReadingResult(ctx, userID, readingID, *req.CompletionID)
+		if found || err != nil {
+			return saved, err
+		}
+	}
 	qMap := make(map[uuid.UUID]ReadingQuestion, len(detail.Questions))
 	for _, q := range detail.Questions {
 		qMap[q.ID] = q
 	}
 
 	results := make([]CheckAnswerResult, 0, len(req.Answers))
+	seen := make(map[uuid.UUID]bool, len(req.Answers))
+	if req.CompletionID != nil && (*req.CompletionID == uuid.Nil || len(req.Answers) != len(detail.Questions)) {
+		return CheckAnswersData{}, FieldErrors{"answers": "Jawab seluruh soal untuk menyelesaikan kuis."}
+	}
 	correctCount := 0
 	for _, ans := range req.Answers {
 		q, ok := qMap[ans.QuestionID]
 		if !ok {
 			return CheckAnswersData{}, FieldErrors{"answers": "Soal tidak ditemukan pada bacaan ini."}
 		}
+		if req.CompletionID != nil && seen[ans.QuestionID] {
+			return CheckAnswersData{}, FieldErrors{"answers": "Kirim satu jawaban per soal."}
+		}
+		seen[ans.QuestionID] = true
 		if int(ans.SelectedIndex) < 0 || int(ans.SelectedIndex) >= len(q.Options) {
 			return CheckAnswersData{}, FieldErrors{"answers": "selected_index di luar jangkauan pilihan."}
 		}
 		isCorrect := ans.SelectedIndex == q.CorrectIndex
 		if isCorrect {
 			correctCount++
-		}
-		if s.mistakeRecorder != nil {
-			_ = s.mistakeRecorder.RecordReadingAnswer(ctx, userID, q.ID, detail.Level, isCorrect)
 		}
 		results = append(results, CheckAnswerResult{
 			QuestionID:    q.ID,
@@ -177,12 +193,30 @@ func (s *service) CheckAnswers(ctx context.Context, userID, readingID uuid.UUID,
 			Explanation:   q.Explanation,
 		})
 	}
-	return CheckAnswersData{
-		ReadingID:    readingID,
-		Total:        len(results),
-		CorrectCount: correctCount,
-		Results:      results,
-	}, nil
+	result := CheckAnswersData{ReadingID: readingID, Total: len(results), CorrectCount: correctCount, Results: results}
+	if captureHistory {
+		inserted, err := history.recordReadingHistory(ctx, activity.HistoryCompletion{
+			UserID: userID, RecordID: *req.CompletionID, Origin: "reading_quiz", Kind: "reading_completed",
+			SourceID: &readingID, Title: detail.Title, Level: detail.Level, OccurredAt: s.now(), Receipt: result,
+			Metadata: map[string]any{"completion_type": "quiz", "correct_count": correctCount, "total_items": len(results)},
+		})
+		if err != nil {
+			return CheckAnswersData{}, err
+		}
+		if !inserted {
+			saved, found, err := history.previousReadingResult(ctx, userID, readingID, *req.CompletionID)
+			if err == nil && !found {
+				err = FieldErrors{"completion_id": "completion_id sudah digunakan."}
+			}
+			return saved, err
+		}
+	}
+	if s.mistakeRecorder != nil {
+		for _, result := range results {
+			_ = s.mistakeRecorder.RecordReadingAnswer(ctx, userID, result.QuestionID, detail.Level, result.IsCorrect)
+		}
+	}
+	return result, nil
 }
 
 func (s *service) Preview(ctx context.Context, in PreviewInput) (PreviewData, error) {

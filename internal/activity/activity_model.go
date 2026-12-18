@@ -10,10 +10,10 @@ import (
 )
 
 const (
-	DefaultTimezone     = "Asia/Jakarta"
-	RolloverHour        = 4
-	MaxFreezes          = 2
-	FreezeMilestoneStep = 7
+	DefaultTimezone           = "Asia/Jakarta"
+	RolloverHour              = 4
+	MaxFreezes                = 2
+	FreezeMilestoneStep       = 7
 	DefaultHeatmapDays        = 365
 	MinHeatmapDays            = 1
 	MaxHeatmapDays            = 365
@@ -129,8 +129,11 @@ type HeatmapResponse struct {
 }
 
 type PracticeCompleteRequest struct {
-	Kind   string    `json:"kind" example:"kanji_practice"`
-	ItemID uuid.UUID `json:"item_id" example:"a1b2c3d4-e5f6-7890-abcd-ef1234567890"`
+	Kind         string     `json:"kind" example:"kanji_practice"`
+	ItemID       uuid.UUID  `json:"item_id" example:"a1b2c3d4-e5f6-7890-abcd-ef1234567890"`
+	CompletionID *uuid.UUID `json:"completion_id,omitempty"`
+	ExerciseType string     `json:"exercise_type,omitempty"`
+	AttemptCount *int       `json:"attempt_count,omitempty"`
 }
 
 func (r *PracticeCompleteRequest) Validate() error {
@@ -140,6 +143,15 @@ func (r *PracticeCompleteRequest) Validate() error {
 	}
 	if r.ItemID == uuid.Nil {
 		return errors.New("item_id wajib diisi")
+	}
+	if r.CompletionID != nil && (*r.CompletionID == uuid.Nil || r.Kind == KindSpeakingPractice) {
+		return errors.New("completion_id tidak valid")
+	}
+	if r.ExerciseType != "" && (r.CompletionID == nil || r.Kind != KindGrammarPractice || (r.ExerciseType != "sentence_order" && r.ExerciseType != "grammar_star")) {
+		return errors.New("exercise_type tidak valid")
+	}
+	if r.AttemptCount != nil && (r.Kind != KindGrammarPractice || *r.AttemptCount < 1) {
+		return errors.New("attempt_count tidak valid")
 	}
 	return nil
 }

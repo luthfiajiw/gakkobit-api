@@ -165,6 +165,7 @@ func (s *service) RecordResult(ctx context.Context, userID uuid.UUID, req Record
 		usedAfter int
 		best      BestScoreRow
 		isNewBest bool
+		replayed  bool
 	)
 	err := s.execTx(ctx, func(repo Repository) error {
 		tz, err := repo.GetUserTimezone(ctx, userID)
@@ -189,6 +190,40 @@ func (s *service) RecordResult(ctx context.Context, userID uuid.UUID, req Record
 			levelID = &id
 		}
 
+		if recorder, ok := repo.(interface {
+			recordSpeakingHistory(context.Context, activity.HistoryCompletion, RecordResultRequest) (bool, error)
+			previousSpeakingScore(context.Context, uuid.UUID, uuid.UUID, RecordResultRequest) (float64, error)
+		}); ok {
+			resultID := uuid.New()
+			if req.ResultID != nil {
+				resultID = *req.ResultID
+			}
+			inserted, err := recorder.recordSpeakingHistory(ctx, activity.HistoryCompletion{
+				UserID: userID, RecordID: resultID, Origin: "speaking_result", Kind: "speaking_assessed",
+				Title: req.ReferenceText, Level: req.Level, OccurredAt: now,
+				Metadata: map[string]any{
+					"source_type": req.SourceType, "item_key": req.ItemKey, "duration_ms": req.DurationMs,
+					"overall_score": overall, "accuracy": accuracy, "fluency": fluency, "completeness": completeness,
+				},
+			}, req)
+			if err != nil {
+				return err
+			}
+			if !inserted {
+				replayed = true
+				overall, err = recorder.previousSpeakingScore(ctx, userID, resultID, req)
+				if err != nil {
+					return err
+				}
+				scores, err := repo.ListBestScoresMap(ctx, userID, string(req.SourceType))
+				if err != nil {
+					return err
+				}
+				best = scores[scoreMapKey(req.SourceType, req.ItemKey)]
+				usedAfter, err = repo.GetDailyUsage(ctx, userID, localDay)
+				return err
+			}
+		}
 		usedAfter, err = repo.IncrementDailyUsageIfUnderLimit(ctx, userID, localDay, s.dailyLimit)
 		if err != nil {
 			return err
@@ -205,7 +240,7 @@ func (s *service) RecordResult(ctx context.Context, userID uuid.UUID, req Record
 	}
 
 	var xpRes activity.RecordResult
-	if s.activity != nil {
+	if s.activity != nil && !replayed {
 		keyBase := fmt.Sprintf("%s:%s:%s", activity.KindSpeakingPractice, req.SourceType, req.ItemKey)
 		xpRes, err = s.activity.Record(ctx, activity.RecordInput{
 			UserID:          userID,

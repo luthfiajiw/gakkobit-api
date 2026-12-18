@@ -1,0 +1,11 @@
+DROP TABLE mistake_review_sessions;
+DROP TRIGGER learning_history_review ON srs_review_logs;
+DROP TRIGGER learning_history_placement ON jlpt_placement_attempts;
+DROP TRIGGER learning_history_mock ON jlpt_mock_attempts;
+DROP TRIGGER learning_history_listening ON listening_attempts;
+DROP TRIGGER learning_history_assessment ON attempts;
+DROP TRIGGER learning_history_course ON course_completions;
+DROP TRIGGER learning_history_lesson ON user_lesson_progress;
+DROP FUNCTION capture_learning_history();
+DROP VIEW learning_history_sources;
+DROP TABLE learning_activity_logs;

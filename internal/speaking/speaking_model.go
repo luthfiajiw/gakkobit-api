@@ -107,6 +107,7 @@ type AssessmentTokenData struct {
 }
 
 type RecordResultRequest struct {
+	ResultID          *uuid.UUID `json:"result_id,omitempty"`
 	SourceType        SourceType `json:"source_type" example:"kotoba"`
 	ItemKey           string     `json:"item_key" example:"word:a1b2c3d4-e5f6-7890-abcd-ef1234567890"`
 	Level             string     `json:"level,omitempty" example:"N5"`
@@ -291,6 +292,9 @@ func (r *RecordResultRequest) Validate(maxDurationSec int) error {
 	r.ItemKey = strings.TrimSpace(r.ItemKey)
 	r.Level = strings.ToUpper(strings.TrimSpace(r.Level))
 	r.ReferenceText = strings.TrimSpace(r.ReferenceText)
+	if r.ResultID != nil && *r.ResultID == uuid.Nil {
+		e["result_id"] = "result_id tidak valid."
+	}
 
 	if !r.SourceType.Valid() {
 		e["source_type"] = "source_type harus salah satu dari kotoba, grammar, reading, atau listening."

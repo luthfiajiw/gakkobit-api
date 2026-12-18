@@ -133,6 +133,12 @@ definitions:
     type: object
   internal_activity.PracticeCompleteRequest:
     properties:
+      attempt_count:
+        type: integer
+      completion_id:
+        type: string
+      exercise_type:
+        type: string
       item_id:
         example: a1b2c3d4-e5f6-7890-abcd-ef1234567890
         type: string
@@ -215,6 +221,69 @@ definitions:
       xp_today:
         example: 25
         type: integer
+    type: object
+  internal_activity.historyAction:
+    properties:
+      as_of:
+        type: string
+      parent_id:
+        type: string
+      target:
+        type: string
+      target_id:
+        type: string
+      type:
+        type: string
+    type: object
+  internal_activity.historyData:
+    properties:
+      history_may_be_incomplete:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/internal_activity.historyItem'
+        type: array
+      pagination:
+        $ref: '#/definitions/internal_activity.historyPagination'
+      timezone:
+        type: string
+    type: object
+  internal_activity.historyItem:
+    properties:
+      action:
+        $ref: '#/definitions/internal_activity.historyAction'
+      id:
+        type: string
+      is_backfilled:
+        type: boolean
+      kind:
+        type: string
+      level:
+        type: string
+      local_date:
+        type: string
+      metadata:
+        type: object
+      occurred_at:
+        type: string
+      title:
+        type: string
+    type: object
+  internal_activity.historyPagination:
+    properties:
+      has_more:
+        type: boolean
+      limit:
+        type: integer
+      next_cursor:
+        type: string
+    type: object
+  internal_activity.historyResponse:
+    properties:
+      data:
+        $ref: '#/definitions/internal_activity.historyData'
+      success:
+        type: boolean
     type: object
   internal_auth.AuthSession:
     properties:
@@ -467,6 +536,8 @@ definitions:
       id:
         format: uuid
         type: string
+      is_active:
+        type: boolean
       name:
         type: string
       order_index:
@@ -492,6 +563,8 @@ definitions:
         type: string
       description:
         type: string
+      is_active:
+        type: boolean
       name:
         example: JLPT N5
         type: string
@@ -2851,6 +2924,8 @@ definitions:
       reference_text:
         example: おはようございます
         type: string
+      result_id:
+        type: string
       source_type:
         allOf:
         - $ref: '#/definitions/internal_speaking.SourceType'
@@ -3418,6 +3493,12 @@ definitions:
         type: boolean
       id:
         type: string
+      placement_completed_at:
+        type: string
+      placement_level:
+        type: string
+      placement_onboarding_dismissed_at:
+        type: string
       role:
         $ref: '#/definitions/internal_user.Role'
       sessions:
@@ -3628,6 +3709,8 @@ definitions:
         items:
           $ref: '#/definitions/nihon-no-hikari-api_internal_course_model.Module'
         type: array
+      progress:
+        $ref: '#/definitions/nihon-no-hikari-api_internal_course_model.CourseProgress'
       slug:
         type: string
       thumbnail_url:
@@ -3656,6 +3739,23 @@ definitions:
         type: string
       name:
         type: string
+    type: object
+  nihon-no-hikari-api_internal_course_model.CourseProgress:
+    properties:
+      completed_at:
+        type: string
+      completed_mandatory_modules:
+        type: integer
+      completed_optional_modules:
+        type: integer
+      completion_percentage:
+        type: integer
+      is_completed:
+        type: boolean
+      mandatory_modules:
+        type: integer
+      optional_modules:
+        type: integer
     type: object
   nihon-no-hikari-api_internal_course_model.Lesson:
     properties:
@@ -3975,6 +4075,114 @@ paths:
       security:
       - BearerAuth: []
       summary: Heatmap aktivitas harian pengguna
+      tags:
+      - Activity
+  /activity/history:
+    get:
+      parameters:
+      - description: Judul atau isi kartu
+        in: query
+        name: search
+        type: string
+      - description: Jenis aktivitas
+        in: query
+        name: kind
+        type: string
+      - description: Tanggal awal YYYY-MM-DD
+        in: query
+        name: date_from
+        type: string
+      - description: Tanggal akhir YYYY-MM-DD
+        in: query
+        name: date_to
+        type: string
+      - description: Jumlah entri (1–100)
+        in: query
+        name: limit
+        type: integer
+      - description: Cursor halaman berikutnya
+        in: query
+        name: cursor
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_activity.historyResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Riwayat belajar pengguna
+      tags:
+      - Activity
+  /activity/history/srs:
+    get:
+      parameters:
+      - description: Tanggal YYYY-MM-DD
+        in: query
+        name: date
+        required: true
+        type: string
+      - description: kotoba, kanji atau grammar
+        in: query
+        name: item_type
+        required: true
+        type: string
+      - description: Isi kartu yang disorot
+        in: query
+        name: search
+        type: string
+      - description: Timestamp snapshot yang diberikan pada aksi expand_reviews
+        in: query
+        name: as_of
+        type: string
+      - description: Jumlah entri (1–100)
+        in: query
+        name: limit
+        type: integer
+      - description: Cursor halaman berikutnya
+        in: query
+        name: cursor
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_activity.historyResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes'
+      security:
+      - BearerAuth: []
+      summary: Rincian review kartu pada satu tanggal
       tags:
       - Activity
   /activity/learning-progress:
@@ -5792,6 +6000,37 @@ paths:
   /admin/levels:
     get:
       description: Memerlukan role Admin. Mengambil level berdasarkan order_index.
+      parameters:
+      - description: Halaman
+        in: query
+        name: page
+        type: integer
+      - description: Jumlah per halaman
+        in: query
+        name: limit
+        type: integer
+      - description: Kata kunci pencarian
+        in: query
+        name: search
+        type: string
+      - description: Filter tipe harga (free, paid)
+        enum:
+        - free
+        - paid
+        in: query
+        name: price_type
+        type: string
+      - description: Filter status aktif (active, inactive)
+        enum:
+        - active
+        - inactive
+        in: query
+        name: status
+        type: string
+      - description: Alternatif filter status aktif (true, false)
+        in: query
+        name: is_active
+        type: boolean
       produces:
       - application/json
       responses:
@@ -8138,8 +8377,8 @@ paths:
       - Lessons
   /levels:
     get:
-      description: Mengambil seluruh level beserta harga dalam urutan order_index
-        untuk publik tanpa autentikasi.
+      description: Mengambil seluruh level aktif (is_active = true) beserta harga
+        dalam urutan order_index untuk publik tanpa autentikasi.
       produces:
       - application/json
       responses:

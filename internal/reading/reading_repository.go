@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"nihon-no-hikari-api/internal/activity"
 	"nihon-no-hikari-api/pkg/db"
 	"nihon-no-hikari-api/pkg/jatokenizer"
 
@@ -37,6 +38,22 @@ type Repository interface {
 
 type dbRepository struct {
 	q db.Querier
+}
+
+func (r *dbRepository) recordReadingHistory(ctx context.Context, completion activity.HistoryCompletion) (bool, error) {
+	return activity.RecordHistory(ctx, r.q, completion)
+}
+
+func (r *dbRepository) previousReadingResult(ctx context.Context, userID, readingID, completionID uuid.UUID) (CheckAnswersData, bool, error) {
+	var result CheckAnswersData
+	err := r.q.QueryRow(ctx, `
+		SELECT receipt FROM learning_activity_logs
+		WHERE user_id = $1 AND origin = 'reading_quiz' AND source_id = $2 AND record_id = $3
+	`, userID, readingID, completionID).Scan(&result)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return result, false, nil
+	}
+	return result, err == nil, err
 }
 
 func NewRepository(pool *pgxpool.Pool) Repository {

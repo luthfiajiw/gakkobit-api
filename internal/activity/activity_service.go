@@ -60,6 +60,10 @@ func (s *service) execTx(ctx context.Context, fn func(repo Repository) error) er
 }
 
 func (s *service) Record(ctx context.Context, input RecordInput) (RecordResult, error) {
+	return s.record(ctx, input, nil)
+}
+
+func (s *service) record(ctx context.Context, input RecordInput, shouldAward func(Repository, time.Time) (bool, error)) (RecordResult, error) {
 	if !isValidKind(input.Kind) {
 		return RecordResult{}, ErrInvalidKind
 	}
@@ -119,6 +123,13 @@ func (s *service) Record(ctx context.Context, input RecordInput) (RecordResult, 
 			if err != nil {
 				return err
 			}
+		}
+		if !alreadyExists && shouldAward != nil {
+			award, err := shouldAward(repo, occurredAt)
+			if err != nil {
+				return err
+			}
+			alreadyExists = !award
 		}
 
 		recorded := false
@@ -183,13 +194,27 @@ func (s *service) CompletePractice(ctx context.Context, userID uuid.UUID, req Pr
 	}
 
 	itemID := req.ItemID
-	res, err := s.Record(ctx, RecordInput{
+	var shouldAward func(Repository, time.Time) (bool, error)
+	if req.CompletionID != nil {
+		shouldAward = func(repo Repository, at time.Time) (bool, error) {
+			recorder, ok := repo.(interface {
+				recordPracticeHistory(context.Context, uuid.UUID, PracticeCompleteRequest, time.Time) (bool, error)
+			})
+			if !ok {
+				return false, fmt.Errorf("pencatat riwayat latihan tidak tersedia")
+			}
+			inserted, err := recorder.recordPracticeHistory(ctx, userID, req, at)
+			// Bunpou still gives XP only after the full exercise.
+			return inserted && req.ExerciseType == "", err
+		}
+	}
+	res, err := s.record(ctx, RecordInput{
 		UserID:          userID,
 		Kind:            req.Kind,
 		RefID:           &itemID,
 		XP:              XPPracticeComplete,
 		DedupByLocalDay: true,
-	})
+	}, shouldAward)
 	if err != nil {
 		return PracticeCompleteData{}, err
 	}

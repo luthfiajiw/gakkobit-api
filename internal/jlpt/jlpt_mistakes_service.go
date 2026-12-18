@@ -282,17 +282,45 @@ func (s *mistakesService) GetReviewSession(ctx context.Context, userID uuid.UUID
 			GrammarStar:            payload.GrammarStar,
 		})
 	}
-	return MistakeReviewSessionData{
+	session := MistakeReviewSessionData{
 		TotalActive: totalActive,
 		Items:       items,
-	}, nil
+	}
+	if repo, ok := s.repo.(mistakeHistoryRepository); ok && len(items) > 0 {
+		ids := make([]uuid.UUID, 0, len(items))
+		for _, item := range items {
+			ids = append(ids, item.MistakeID)
+		}
+		id, err := repo.createReviewSession(ctx, userID, ids)
+		if err != nil {
+			return MistakeReviewSessionData{}, err
+		}
+		session.SessionID = &id
+	}
+	return session, nil
 }
 
 func (s *mistakesService) SubmitReviewAnswer(ctx context.Context, userID, mistakeID uuid.UUID, req SubmitMistakeReviewRequest) (SubmitMistakeReviewData, error) {
 	now := s.now()
 	var out SubmitMistakeReviewData
+	replayed := false
 
 	err := s.execTx(ctx, func(repo MistakesRepository) error {
+		var total int
+		var answers map[string]SubmitMistakeReviewData
+		history, tracksSession := repo.(mistakeHistoryRepository)
+		tracksSession = tracksSession && req.SessionID != nil
+		if tracksSession {
+			var err error
+			total, answers, err = history.lockReviewSession(ctx, userID, *req.SessionID, mistakeID)
+			if err != nil {
+				return err
+			}
+			if saved, ok := answers[mistakeID.String()]; ok {
+				out, replayed = saved, true
+				return nil
+			}
+		}
 		m, err := repo.GetMistake(ctx, userID, mistakeID)
 		if err != nil {
 			return err
@@ -364,6 +392,10 @@ func (s *mistakesService) SubmitReviewAnswer(ctx context.Context, userID, mistak
 			Graduated:              eval.Graduated,
 			SameDayRepeat:          eval.SameDayRepeat,
 		}
+		if tracksSession {
+			answers[mistakeID.String()] = out
+			return history.recordSessionAnswer(ctx, userID, *req.SessionID, total, answers, now)
+		}
 		return nil
 	})
 	if err != nil {
@@ -371,7 +403,7 @@ func (s *mistakesService) SubmitReviewAnswer(ctx context.Context, userID, mistak
 	}
 
 	// Award daily practice XP (idempotent per mistake item per logical day)
-	if s.activity != nil {
+	if s.activity != nil && !replayed {
 		refID := mistakeID
 		xpRes, recErr := s.activity.Record(ctx, activity.RecordInput{
 			UserID:          userID,

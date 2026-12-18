@@ -132,11 +132,11 @@ type MistakeReviewEvaluation struct {
 }
 
 // EvaluateMistakeReview applies the graduation rules:
-// - Correct on a different logical day (todayStr != last_correct_local_day): increments consecutive_correct_days;
-//   graduates to 'mastered' when reaching 2.
-// - Correct on the same logical day: keeps consecutive_correct_days unchanged (at least 1 if it was 0);
-//   cannot jump 1 -> 2 on the same logical day.
-// - Wrong: resets consecutive_correct_days to 0, increments wrong_count, keeps/reactivates status = 'active'.
+//   - Correct on a different logical day (todayStr != last_correct_local_day): increments consecutive_correct_days;
+//     graduates to 'mastered' when reaching 2.
+//   - Correct on the same logical day: keeps consecutive_correct_days unchanged (at least 1 if it was 0);
+//     cannot jump 1 -> 2 on the same logical day.
+//   - Wrong: resets consecutive_correct_days to 0, increments wrong_count, keeps/reactivates status = 'active'.
 func EvaluateMistakeReview(cur StoredMistakeItem, isCorrect bool, todayStr string, now time.Time) MistakeReviewEvaluation {
 	out := MistakeReviewEvaluation{
 		NewStatus:                 cur.Status,
@@ -304,11 +304,13 @@ type MistakeReviewItem struct {
 type MistakeReviewSessionData struct {
 	TotalActive int                 `json:"total_active"`
 	Items       []MistakeReviewItem `json:"items"`
+	SessionID   *uuid.UUID          `json:"session_id,omitempty"`
 }
 
 type SubmitMistakeReviewRequest struct {
-	SelectedIndex *int16   `json:"selected_index,omitempty"`
-	PlacedTokens  []string `json:"placed_tokens,omitempty"`
+	SelectedIndex *int16     `json:"selected_index,omitempty"`
+	PlacedTokens  []string   `json:"placed_tokens,omitempty"`
+	SessionID     *uuid.UUID `json:"session_id,omitempty"`
 }
 
 type SubmitMistakeReviewData struct {

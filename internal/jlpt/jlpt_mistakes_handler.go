@@ -79,7 +79,7 @@ func (h *Handler) studentUnarchiveMistake(c fiber.Ctx) error {
 }
 
 func (h *Handler) studentGetMistakeReview(c fiber.Ctx) error {
-	c.Set("Cache-Control", "no-store")
+	c.Set("Cache-Control", "private, no-store")
 	userID, err := getUserID(c)
 	if err != nil {
 		return c.Status(fiber.StatusUnauthorized).JSON(ErrorResponse{Success: false, Error: err.Error()})
