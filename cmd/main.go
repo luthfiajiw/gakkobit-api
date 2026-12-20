@@ -186,6 +186,16 @@ func main() {
 	kanjiHandler := kanji.NewHandler(kanjiService, authMiddleware)
 	grammarHandler := grammar.NewHandler(grammarService, authMiddleware)
 	readingHandler := reading.NewHandler(readingService, authMiddleware)
+	generator := contentAI(cfg, pool)
+	if cfg.AIQuestionEnabled {
+		questionHandler.ConfigureAI(generator)
+	}
+	if cfg.AIKotobaEnabled {
+		kotobaHandler.ConfigureAI(generator)
+	}
+	if cfg.AIReadingEnabled {
+		readingHandler.ConfigureAI(generator)
+	}
 	listeningHandler := listening.NewHandler(listeningService, authMiddleware)
 	jlptHandler := jlpt.NewHandler(jlptService, authMiddleware)
 	speakingHandler := speaking.NewHandler(speakingService, authMiddleware)

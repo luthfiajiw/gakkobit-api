@@ -1903,6 +1903,71 @@ definitions:
     - TypeCounter
     - TypeDayDateMonth
     - TypeOther
+  internal_kotoba.WordFields:
+    properties:
+      example:
+        $ref: '#/definitions/internal_kotoba.Example'
+      furigana:
+        items:
+          $ref: '#/definitions/internal_kotoba.Furigana'
+        type: array
+      hiragana:
+        type: string
+      kanji:
+        type: string
+      romaji:
+        type: string
+      translation:
+        type: string
+      type:
+        allOf:
+        - $ref: '#/definitions/internal_kotoba.VocabularyType'
+        default: other
+        enum:
+        - verb
+        - adjective
+        - adverb
+        - question_word
+        - noun
+        - family_member
+        - counter
+        - day_date_month
+        - other
+    type: object
+  internal_kotoba.kotobaAIOutput:
+    properties:
+      description:
+        type: string
+      title:
+        type: string
+      vocabulary:
+        items:
+          $ref: '#/definitions/internal_kotoba.WordFields'
+        type: array
+    type: object
+  internal_kotoba.kotobaAIRequest:
+    properties:
+      count:
+        type: integer
+      exclude:
+        items:
+          type: string
+        type: array
+      level:
+        type: string
+      mode:
+        type: string
+      topic:
+        type: string
+      types:
+        items:
+          $ref: '#/definitions/internal_kotoba.VocabularyType'
+        type: array
+      words:
+        items:
+          type: string
+        type: array
+    type: object
   internal_notification.UnsubscribeRequest:
     properties:
       token:
@@ -2467,6 +2532,40 @@ definitions:
       view_box:
         type: number
     type: object
+  internal_question.questionAIRequest:
+    properties:
+      additional_instruction:
+        type: string
+      count:
+        type: integer
+      difficulty:
+        type: string
+      exclude:
+        items:
+          type: string
+        type: array
+      include_explanation:
+        type: boolean
+      instruction_language:
+        type: string
+      level:
+        type: string
+      option_count:
+        type: integer
+      source_text:
+        type: string
+      source_type:
+        type: string
+      topic:
+        type: string
+    type: object
+  internal_question.questionAIResult:
+    properties:
+      questions:
+        items:
+          $ref: '#/definitions/internal_question.QuestionInput'
+        type: array
+    type: object
   internal_reading.AdminReadingDetail:
     properties:
       annotation:
@@ -2799,6 +2898,67 @@ definitions:
         type: integer
       token:
         type: integer
+    type: object
+  internal_reading.readingAIRequest:
+    properties:
+      body_raw:
+        type: string
+      difficulty:
+        type: string
+      exclude:
+        items:
+          type: string
+        type: array
+      include_explanation:
+        type: boolean
+      include_translation:
+        type: boolean
+      level:
+        type: string
+      mode:
+        type: string
+      option_count:
+        type: integer
+      paragraph_count:
+        type: integer
+      passage_type:
+        type: string
+      question_count:
+        type: integer
+      topic:
+        type: string
+    type: object
+  internal_reading.readingAIResult:
+    properties:
+      body_raw:
+        type: string
+      questions:
+        items:
+          $ref: '#/definitions/internal_reading.readingAIResultQuestion'
+        type: array
+      title:
+        type: string
+      translations:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_reading.readingAIResultQuestion:
+    properties:
+      correct_index:
+        type: integer
+      evidence:
+        type: string
+      explanation:
+        type: string
+      options:
+        items:
+          $ref: '#/definitions/internal_reading.QuestionOption'
+        type: array
+      order_index:
+        type: integer
+      prompt_text:
+        type: string
     type: object
   internal_speaking.AssessmentTokenData:
     properties:
@@ -3977,6 +4137,32 @@ definitions:
     x-enum-varnames:
     - RoleUser
     - RoleAdmin
+  nihon-no-hikari-api_pkg_ai.ErrorResponse:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+      success:
+        type: boolean
+    type: object
+  nihon-no-hikari-api_pkg_ai.Meta:
+    properties:
+      generated_count:
+        type: integer
+      requested_count:
+        type: integer
+      valid_count:
+        type: integer
+    type: object
+  nihon-no-hikari-api_pkg_ai.Response:
+    properties:
+      data: {}
+      meta:
+        $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.Meta'
+      success:
+        type: boolean
+    type: object
   nihon-no-hikari-api_pkg_kanastroke.Data:
     properties:
       strokes:
@@ -5296,6 +5482,68 @@ paths:
       summary: Perbarui nama Indonesia radikal Kangxi (admin)
       tags:
       - Kanji Admin
+  /admin/kotoba/ai/generate:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Parameter generasi kosakata
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/internal_kotoba.kotobaAIRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_kotoba.kotobaAIOutput'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Buat kandidat topik atau kosakata Kotoba
+      tags:
+      - Admin Kotoba
   /admin/kotoba/media:
     post:
       consumes:
@@ -6936,6 +7184,68 @@ paths:
       summary: Pulihkan konten yang diarsipkan
       tags:
       - Admin Content
+  /admin/question-sets/ai/generate:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Parameter generasi soal
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/internal_question.questionAIRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_question.questionAIResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Buat kandidat soal pilihan ganda untuk Question Set
+      tags:
+      - Admin Question Sets
   /admin/readings:
     get:
       parameters:
@@ -7170,6 +7480,68 @@ paths:
         (admin)
       tags:
       - Reading Admin
+  /admin/readings/ai/generate:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Parameter generasi bacaan
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/internal_reading.readingAIRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_reading.readingAIResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Buat kandidat bacaan atau soal Dokkai
+      tags:
+      - Admin Dokkai
   /admin/readings/preview:
     post:
       consumes:

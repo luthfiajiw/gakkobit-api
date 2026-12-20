@@ -17,7 +17,9 @@ import (
 	"nihon-no-hikari-api/internal/auth"
 	"nihon-no-hikari-api/internal/course"
 	"nihon-no-hikari-api/internal/course/model"
+	"nihon-no-hikari-api/internal/kotoba"
 	"nihon-no-hikari-api/internal/question"
+	"nihon-no-hikari-api/internal/reading"
 	"nihon-no-hikari-api/pkg/utils"
 
 	"github.com/gofiber/fiber/v3"
@@ -49,6 +51,40 @@ func (routeAuth) RequireRole(role string) fiber.Handler {
 
 func (routeAuth) InvalidateSession(uuid.UUID) {}
 func (routeAuth) InvalidateUser(uuid.UUID)    {}
+
+type aiRouteAuth struct{ routeAuth }
+
+func (m aiRouteAuth) AuthMiddleware() fiber.Handler {
+	return func(c fiber.Ctx) error {
+		c.Locals(utils.UserIDKey, uuid.New())
+		return m.routeAuth.AuthMiddleware()(c)
+	}
+}
+
+func TestAdminAIGenerationRoutes(t *testing.T) {
+	app := fiber.New()
+	auth := aiRouteAuth{}
+	question.NewHandler(nil, auth).RegisterRoutes(app)
+	kotoba.NewHandler(nil, auth).RegisterRoutes(app)
+	reading.NewHandler(nil, auth).RegisterRoutes(app)
+	for _, path := range []string{"question-sets", "kotoba", "readings"} {
+		for _, test := range []struct {
+			token string
+			want  int
+		}{{"", 401}, {"Bearer User", 403}, {"Bearer Admin", 503}} {
+			req := httptest.NewRequest("POST", "/api/v1/admin/"+path+"/ai/generate", strings.NewReader("{}"))
+			req.Header.Set("Authorization", test.token)
+			resp, err := app.Test(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != test.want {
+				t.Errorf("%s %q: got %d, want %d", path, test.token, resp.StatusCode, test.want)
+			}
+		}
+	}
+}
 
 type courseRoutesService struct{ course.Service }
 

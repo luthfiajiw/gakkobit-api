@@ -226,40 +226,44 @@ func (in *TopicInput) Validate(update bool) error {
 			}
 			seen[*w.ID] = true
 		}
-		required := map[string]*string{"kanji": &w.Kanji, "hiragana": &w.Hiragana, "romaji": &w.Romaji, "translation": &w.Translation, "example.japanese": &w.Example.Japanese, "example.indonesian": &w.Example.Indonesian}
-		for key, value := range required {
-			*value = strings.TrimSpace(*value)
-			if *value == "" {
-				e[prefix+key] = "Kolom ini wajib diisi."
-			}
-		}
-		w.Type = VocabularyType(strings.TrimSpace(string(w.Type)))
-		if w.Type == "" {
-			w.Type = TypeOther
-		}
-		if !w.Type.Valid() {
-			e[prefix+"type"] = "Jenis kata tidak valid."
-		}
-		if len(w.Furigana) == 0 {
-			reading := w.Hiragana
-			if w.Kanji == w.Hiragana {
-				reading = ""
-			}
-			w.Furigana = []Furigana{{Text: w.Kanji, Reading: reading}}
-		}
-		var combined strings.Builder
-		for _, part := range w.Furigana {
-			combined.WriteString(part.Text)
-			if strings.TrimSpace(part.Text) == "" {
-				e[prefix+"furigana"] = "Teks segmen tidak boleh kosong."
-			}
-		}
-		if combined.String() != w.Kanji {
-			e[prefix+"furigana"] = "Gabungan teks segmen harus sama dengan kata Jepang."
-		}
+		w.WordFields.validate(prefix, e)
 	}
 	if len(e) > 0 {
 		return e
 	}
 	return nil
+}
+
+func (w *WordFields) validate(prefix string, e FieldErrors) {
+	required := map[string]*string{"kanji": &w.Kanji, "hiragana": &w.Hiragana, "romaji": &w.Romaji, "translation": &w.Translation, "example.japanese": &w.Example.Japanese, "example.indonesian": &w.Example.Indonesian}
+	for key, value := range required {
+		*value = strings.TrimSpace(*value)
+		if *value == "" {
+			e[prefix+key] = "Kolom ini wajib diisi."
+		}
+	}
+	w.Type = VocabularyType(strings.TrimSpace(string(w.Type)))
+	if w.Type == "" {
+		w.Type = TypeOther
+	}
+	if !w.Type.Valid() {
+		e[prefix+"type"] = "Jenis kata tidak valid."
+	}
+	if len(w.Furigana) == 0 {
+		reading := w.Hiragana
+		if w.Kanji == w.Hiragana {
+			reading = ""
+		}
+		w.Furigana = []Furigana{{Text: w.Kanji, Reading: reading}}
+	}
+	var combined strings.Builder
+	for _, part := range w.Furigana {
+		combined.WriteString(part.Text)
+		if strings.TrimSpace(part.Text) == "" {
+			e[prefix+"furigana"] = "Teks segmen tidak boleh kosong."
+		}
+	}
+	if combined.String() != w.Kanji {
+		e[prefix+"furigana"] = "Gabungan teks segmen harus sama dengan kata Jepang."
+	}
 }

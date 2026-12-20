@@ -1929,6 +1929,108 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/kotoba/ai/generate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Kotoba"
+                ],
+                "summary": "Buat kandidat topik atau kosakata Kotoba",
+                "parameters": [
+                    {
+                        "description": "Parameter generasi kosakata",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_kotoba.kotobaAIRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_kotoba.kotobaAIOutput"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/kotoba/media": {
             "post": {
                 "security": [
@@ -4032,6 +4134,108 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/question-sets/ai/generate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Question Sets"
+                ],
+                "summary": "Buat kandidat soal pilihan ganda untuk Question Set",
+                "parameters": [
+                    {
+                        "description": "Parameter generasi soal",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_question.questionAIRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_question.questionAIResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/question-sets/{id}": {
             "get": {
                 "security": [
@@ -4531,6 +4735,108 @@ const docTemplate = `{
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/internal_reading.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/readings/ai/generate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Dokkai"
+                ],
+                "summary": "Buat kandidat bacaan atau soal Dokkai",
+                "parameters": [
+                    {
+                        "description": "Parameter generasi bacaan",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_reading.readingAIRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_reading.readingAIResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
                         }
                     }
                 }
@@ -11330,6 +11636,103 @@ const docTemplate = `{
                 "TypeOther"
             ]
         },
+        "internal_kotoba.WordFields": {
+            "type": "object",
+            "properties": {
+                "example": {
+                    "$ref": "#/definitions/internal_kotoba.Example"
+                },
+                "furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kotoba.Furigana"
+                    }
+                },
+                "hiragana": {
+                    "type": "string"
+                },
+                "kanji": {
+                    "type": "string"
+                },
+                "romaji": {
+                    "type": "string"
+                },
+                "translation": {
+                    "type": "string"
+                },
+                "type": {
+                    "default": "other",
+                    "enum": [
+                        "verb",
+                        "adjective",
+                        "adverb",
+                        "question_word",
+                        "noun",
+                        "family_member",
+                        "counter",
+                        "day_date_month",
+                        "other"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/internal_kotoba.VocabularyType"
+                        }
+                    ]
+                }
+            }
+        },
+        "internal_kotoba.kotobaAIOutput": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "vocabulary": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kotoba.WordFields"
+                    }
+                }
+            }
+        },
+        "internal_kotoba.kotobaAIRequest": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "exclude": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "topic": {
+                    "type": "string"
+                },
+                "types": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kotoba.VocabularyType"
+                    }
+                },
+                "words": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "internal_notification.UnsubscribeRequest": {
             "type": "object",
             "properties": {
@@ -12165,6 +12568,58 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_question.questionAIRequest": {
+            "type": "object",
+            "properties": {
+                "additional_instruction": {
+                    "type": "string"
+                },
+                "count": {
+                    "type": "integer"
+                },
+                "difficulty": {
+                    "type": "string"
+                },
+                "exclude": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "include_explanation": {
+                    "type": "boolean"
+                },
+                "instruction_language": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "option_count": {
+                    "type": "integer"
+                },
+                "source_text": {
+                    "type": "string"
+                },
+                "source_type": {
+                    "type": "string"
+                },
+                "topic": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_question.questionAIResult": {
+            "type": "object",
+            "properties": {
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_question.QuestionInput"
+                    }
+                }
+            }
+        },
         "internal_reading.AdminReadingDetail": {
             "type": "object",
             "properties": {
@@ -12669,6 +13124,99 @@ const docTemplate = `{
                 },
                 "token": {
                     "type": "integer"
+                }
+            }
+        },
+        "internal_reading.readingAIRequest": {
+            "type": "object",
+            "properties": {
+                "body_raw": {
+                    "type": "string"
+                },
+                "difficulty": {
+                    "type": "string"
+                },
+                "exclude": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "include_explanation": {
+                    "type": "boolean"
+                },
+                "include_translation": {
+                    "type": "boolean"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "option_count": {
+                    "type": "integer"
+                },
+                "paragraph_count": {
+                    "type": "integer"
+                },
+                "passage_type": {
+                    "type": "string"
+                },
+                "question_count": {
+                    "type": "integer"
+                },
+                "topic": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_reading.readingAIResult": {
+            "type": "object",
+            "properties": {
+                "body_raw": {
+                    "type": "string"
+                },
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.readingAIResultQuestion"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "translations": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "internal_reading.readingAIResultQuestion": {
+            "type": "object",
+            "properties": {
+                "correct_index": {
+                    "type": "integer"
+                },
+                "evidence": {
+                    "type": "string"
+                },
+                "explanation": {
+                    "type": "string"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_reading.QuestionOption"
+                    }
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "prompt_text": {
+                    "type": "string"
                 }
             }
         },
@@ -14444,6 +14992,46 @@ const docTemplate = `{
                 "RoleUser",
                 "RoleAdmin"
             ]
+        },
+        "nihon-no-hikari-api_pkg_ai.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "nihon-no-hikari-api_pkg_ai.Meta": {
+            "type": "object",
+            "properties": {
+                "generated_count": {
+                    "type": "integer"
+                },
+                "requested_count": {
+                    "type": "integer"
+                },
+                "valid_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "nihon-no-hikari-api_pkg_ai.Response": {
+            "type": "object",
+            "properties": {
+                "data": {},
+                "meta": {
+                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.Meta"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
         },
         "nihon-no-hikari-api_pkg_kanastroke.Data": {
             "type": "object",

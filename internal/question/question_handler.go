@@ -3,6 +3,7 @@ package question
 import (
 	"errors"
 
+	"nihon-no-hikari-api/pkg/ai"
 	"nihon-no-hikari-api/pkg/middleware"
 	"nihon-no-hikari-api/pkg/utils"
 
@@ -13,7 +14,10 @@ import (
 type Handler struct {
 	service    Service
 	middleware middleware.Middleware
+	generator  *ai.Engine
 }
+
+func (h *Handler) ConfigureAI(engine *ai.Engine) { h.generator = engine }
 
 func NewHandler(service Service, middleware middleware.Middleware) *Handler {
 	return &Handler{service: service, middleware: middleware}
@@ -21,6 +25,7 @@ func NewHandler(service Service, middleware middleware.Middleware) *Handler {
 
 func (h *Handler) RegisterRoutes(app *fiber.App) {
 	admin := app.Group("/api/v1/admin", h.middleware.AuthMiddleware(), h.middleware.RequireRole("Admin"))
+	admin.Post("/question-sets/ai/generate", h.generateQuestions())
 	admin.Get("/question-sets", h.adminList)
 	admin.Post("/question-sets", h.adminCreate)
 	admin.Get("/question-sets/:id", h.adminDetail)
