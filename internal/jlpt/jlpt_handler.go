@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"nihon-no-hikari-api/pkg/ai"
 	"nihon-no-hikari-api/pkg/middleware"
 	"nihon-no-hikari-api/pkg/utils"
 
@@ -20,7 +21,10 @@ type Handler struct {
 	mistakes   MistakesService
 	placement  PlacementService
 	middleware middleware.Middleware
+	generator  *ai.Engine
 }
+
+func (h *Handler) ConfigureAI(engine *ai.Engine) { h.generator = engine }
 
 func NewHandler(service Service, m middleware.Middleware) *Handler {
 	return &Handler{service: service, middleware: m}
@@ -53,6 +57,7 @@ func (h *Handler) RegisterRoutes(app *fiber.App) {
 
 	admin.Get("/questions", h.adminListQuestions)
 	admin.Post("/questions", h.adminCreateQuestion)
+	admin.Post("/questions/ai/generate", h.generateQuestions())
 	admin.Get("/questions/:id", h.adminGetQuestion)
 	admin.Put("/questions/:id", h.adminUpdateQuestion)
 	admin.Delete("/questions/:id", h.adminDeleteQuestion)
@@ -60,6 +65,7 @@ func (h *Handler) RegisterRoutes(app *fiber.App) {
 
 	admin.Get("/packages", h.adminListPackages)
 	admin.Post("/packages", h.adminCreatePackage)
+	admin.Post("/packages/:id/suggest-questions", h.adminSuggestQuestions)
 	admin.Get("/packages/:id", h.adminGetPackage)
 	admin.Put("/packages/:id", h.adminUpdatePackage)
 	admin.Post("/packages/:id/publish", h.adminPublishPackage)

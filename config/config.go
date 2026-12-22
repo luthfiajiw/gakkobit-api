@@ -49,6 +49,10 @@ type Config struct {
 	AIQuestionEnabled      bool          `envconfig:"AI_QUESTION_ENABLED" default:"true"`
 	AIKotobaEnabled        bool          `envconfig:"AI_KOTOBA_ENABLED" default:"true"`
 	AIReadingEnabled       bool          `envconfig:"AI_READING_ENABLED" default:"true"`
+	AIGrammarEnabled       bool          `envconfig:"AI_GRAMMAR_ENABLED" default:"true"`
+	AIListeningEnabled     bool          `envconfig:"AI_LISTENING_ENABLED" default:"true"`
+	AIKanjiEnabled         bool          `envconfig:"AI_KANJI_ENABLED" default:"true"`
+	AIJLPTEnabled          bool          `envconfig:"AI_JLPT_ENABLED" default:"true"`
 }
 
 func LoadConfig() (*Config, error) {

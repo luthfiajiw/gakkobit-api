@@ -278,8 +278,8 @@ func (r *repository) GetMediaByIDs(ctx context.Context, ids []uuid.UUID) (map[uu
 	rows, err := r.q.Query(ctx, `
 		SELECT id, kind, bucket, object_path, mime_type, size_bytes
 		FROM public.listening_media
-		WHERE id = ANY($1)
-	`, ids)
+		WHERE id = ANY($1::uuid[])
+	`, uuidStrings(ids))
 	if err != nil {
 		return nil, err
 	}
@@ -405,8 +405,8 @@ func (r *repository) GetStimulusGroupsByIDs(ctx context.Context, ids []uuid.UUID
 		       sg.created_at, sg.updated_at
 		FROM public.jlpt_stimulus_groups sg
 		JOIN public.levels l ON l.id = sg.level_id
-		WHERE sg.id = ANY($1)
-	`, ids)
+		WHERE sg.id = ANY($1::uuid[])
+	`, uuidStrings(ids))
 	if err != nil {
 		return nil, err
 	}
@@ -431,7 +431,7 @@ func (r *repository) CreateStimulusGroup(ctx context.Context, g StoredStimulusGr
 			id, level_id, section, title, content_html, image_media_id, audio_media_id, audio_script, audio_script_hash
 		) VALUES ($1, $2, $3::public.jlpt_section, $4, $5, $6, $7, $8::jsonb, $9)
 		RETURNING created_at, updated_at
-	`, g.ID, g.LevelID, string(g.Section), g.Title, g.ContentHTML, g.ImageMediaID, g.AudioMediaID, scriptRaw, g.AudioScriptHash).Scan(&g.CreatedAt, &g.UpdatedAt)
+	`, g.ID, g.LevelID, string(g.Section), g.Title, g.ContentHTML, g.ImageMediaID, g.AudioMediaID, string(scriptRaw), g.AudioScriptHash).Scan(&g.CreatedAt, &g.UpdatedAt)
 	return g, err
 }
 
@@ -444,7 +444,7 @@ func (r *repository) UpdateStimulusGroup(ctx context.Context, g StoredStimulusGr
 		    updated_at = now()
 		WHERE id = $1
 		RETURNING created_at, updated_at
-	`, g.ID, g.LevelID, string(g.Section), g.Title, g.ContentHTML, g.ImageMediaID, g.AudioMediaID, scriptRaw, g.AudioScriptHash).Scan(&g.CreatedAt, &g.UpdatedAt)
+	`, g.ID, g.LevelID, string(g.Section), g.Title, g.ContentHTML, g.ImageMediaID, g.AudioMediaID, string(scriptRaw), g.AudioScriptHash).Scan(&g.CreatedAt, &g.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return StoredStimulusGroup{}, ErrNotFound
 	}
@@ -621,7 +621,7 @@ func (r *repository) GetQuestionsByIDs(ctx context.Context, ids []uuid.UUID) (ma
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := r.q.Query(ctx, `SELECT `+questionSelectColumns+questionFromJoins+` WHERE q.id = ANY($1)`, ids)
+	rows, err := r.q.Query(ctx, `SELECT `+questionSelectColumns+questionFromJoins+` WHERE q.id = ANY($1::uuid[])`, uuidStrings(ids))
 	if err != nil {
 		return nil, err
 	}
@@ -634,6 +634,14 @@ func (r *repository) GetQuestionsByIDs(ctx context.Context, ids []uuid.UUID) (ma
 		out[q.ID] = q
 	}
 	return out, rows.Err()
+}
+
+func uuidStrings(ids []uuid.UUID) []string {
+	values := make([]string, len(ids))
+	for i, id := range ids {
+		values[i] = id.String()
+	}
+	return values
 }
 
 func (r *repository) CreateQuestion(ctx context.Context, q StoredQuestion) (StoredQuestion, error) {
@@ -676,8 +684,8 @@ func (r *repository) CreateQuestion(ctx context.Context, q StoredQuestion) (Stor
 		RETURNING version, created_at, updated_at
 	`,
 		q.ID, levelIDParam, string(q.Section), string(q.MondaiType), string(q.Usage), placementStageParam, q.StimulusGroupID,
-		q.PromptText, q.PromptHTML, narabekaeRaw, optsRaw, q.CorrectIndex,
-		q.ExplanationHTML, q.PointsWeight, q.AudioMediaID, scriptRaw, q.AudioScriptHash,
+		q.PromptText, q.PromptHTML, narabekaeRaw, string(optsRaw), q.CorrectIndex,
+		q.ExplanationHTML, q.PointsWeight, q.AudioMediaID, string(scriptRaw), q.AudioScriptHash,
 		q.AudioPauseSec, q.ImageMediaID, q.GrammarPointID, q.KanjiID, q.KotobaID, q.IsActive,
 	).Scan(&q.Version, &q.CreatedAt, &q.UpdatedAt)
 	if isForeignKeyViolation(err) {
@@ -722,8 +730,8 @@ func (r *repository) UpdateQuestion(ctx context.Context, q StoredQuestion, expec
 		RETURNING version, created_at, updated_at
 	`,
 		q.ID, levelIDParam, string(q.Section), string(q.MondaiType), string(q.Usage), placementStageParam, q.StimulusGroupID,
-		q.PromptText, q.PromptHTML, narabekaeRaw, optsRaw, q.CorrectIndex,
-		q.ExplanationHTML, q.PointsWeight, q.AudioMediaID, scriptRaw, q.AudioScriptHash,
+		q.PromptText, q.PromptHTML, narabekaeRaw, string(optsRaw), q.CorrectIndex,
+		q.ExplanationHTML, q.PointsWeight, q.AudioMediaID, string(scriptRaw), q.AudioScriptHash,
 		q.AudioPauseSec, q.ImageMediaID, q.GrammarPointID, q.KanjiID, q.KotobaID, q.IsActive,
 		expectedVersion,
 	).Scan(&q.Version, &q.CreatedAt, &q.UpdatedAt)
@@ -750,7 +758,7 @@ func (r *repository) UpdateQuestionAudio(ctx context.Context, id uuid.UUID, audi
 		UPDATE public.jlpt_questions
 		SET audio_media_id = $2, audio_script_hash = $3, options = $4::jsonb, updated_at = now()
 		WHERE id = $1
-	`, id, audioMediaID, scriptHash, optsRaw)
+	`, id, audioMediaID, scriptHash, string(optsRaw))
 	if err != nil {
 		return err
 	}

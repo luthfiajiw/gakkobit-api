@@ -1,6 +1,7 @@
 package reading
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"unicode/utf8"
@@ -16,6 +17,7 @@ type readingAIRequest struct {
 	Level              string   `json:"level"`
 	Topic              string   `json:"topic,omitempty"`
 	BodyRaw            string   `json:"body_raw,omitempty"`
+	Source             string   `json:"source,omitempty"`
 	PassageType        string   `json:"passage_type,omitempty"`
 	ParagraphCount     int      `json:"paragraph_count,omitempty"`
 	QuestionCount      int      `json:"question_count,omitempty"`
@@ -57,7 +59,7 @@ type readingAIResultQuestion struct {
 }
 
 func (r readingAIRequest) validate() error {
-	if !validLevel(r.Level) || !ai.ValidDifficulty(r.Difficulty) || len(r.Exclude) > 100 {
+	if !validLevel(r.Level) || !ai.ValidDifficulty(r.Difficulty) || len(r.Exclude) > 100 || utf8.RuneCountInString(r.Source) > 8000 {
 		return errors.New("level, kesulitan, atau daftar soal yang dikecualikan tidak valid")
 	}
 	switch r.Mode {
@@ -97,13 +99,13 @@ func (r readingAIRequest) validate() error {
 // @Failure 429,502,503 {object} ai.ErrorResponse
 // @Router /admin/readings/ai/generate [post]
 func (h *Handler) generateReading() fiber.Handler {
-	return ai.Handler(h.generator != nil, func(c fiber.Ctx, user uuid.UUID, r readingAIRequest) (readingAIResult, ai.Meta, error) {
+	return ai.Handler(h.generator, "reading", func(ctx context.Context, user uuid.UUID, r readingAIRequest) (readingAIResult, ai.Meta, error) {
 		if err := r.validate(); err != nil {
 			return readingAIResult{}, ai.Meta{}, err
 		}
 		prompt := ai.Prompt{
 			Name: "dokkai_v1", MaxOutputTokens: 8500,
-			Instructions: "Mode full atau passage: buat judul dan paragraph_count paragraf bahasa Jepang, tanpa baris kosong di dalam satu paragraf; terjemahkan dalam Indonesian bila include_translation aktif. Mode questions: jangan buat judul atau paragraf, gunakan body_raw sebagai satu-satunya sumber. Mode passage: questions harus kosong. Selain mode passage, buat question_count soal yang hanya dapat dijawab berdasarkan bacaan, dengan option_count opsi unik, satu jawaban benar dan correct_index berbasis nol. evidence wajib berupa kutipan verbatim singkat dari bacaan yang mendukung jawaban. Isi explanation bila diminta; jika tidak, gunakan string kosong. Hindari mengulang pertanyaan di exclude.",
+			Instructions: "Mode full atau passage: buat judul dan paragraph_count paragraf bahasa Jepang, tanpa baris kosong di dalam satu paragraf; gunakan source sebagai referensi jika diberikan dan terjemahkan dalam bahasa Indonesia bila include_translation aktif. Mode questions: jangan buat judul atau paragraf, gunakan body_raw sebagai satu-satunya sumber. Mode passage: questions harus kosong. Selain mode passage, buat question_count soal yang hanya dapat dijawab berdasarkan bacaan, dengan option_count opsi unik, satu jawaban benar dan correct_index berbasis nol. evidence wajib berupa kutipan verbatim singkat dari bacaan yang mendukung jawaban. Isi explanation bila diminta; jika tidak, gunakan string kosong. Hindari mengulang pertanyaan di exclude.",
 			Schema: ai.Object(map[string]ai.Schema{
 				"title":      ai.String(),
 				"paragraphs": ai.Array(ai.Object(map[string]ai.Schema{"japanese": ai.String(), "indonesian": ai.String()})),
@@ -117,7 +119,7 @@ func (h *Handler) generateReading() fiber.Handler {
 		if r.Mode == "passage" {
 			count = 1
 		}
-		result, meta, err := ai.Generate(c.Context(), h.generator, user, "reading", r.Mode, r, prompt, count, r.validateReading)
+		result, meta, err := ai.Generate(ctx, h.generator, user, "reading", r.Mode, r, prompt, count, r.validateReading)
 		return result.Validated, meta, err
 	})
 }

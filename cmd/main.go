@@ -32,6 +32,7 @@ import (
 	"nihon-no-hikari-api/internal/speech"
 	"nihon-no-hikari-api/internal/srs"
 	"nihon-no-hikari-api/internal/user"
+	"nihon-no-hikari-api/pkg/ai"
 	"nihon-no-hikari-api/pkg/db"
 	"nihon-no-hikari-api/pkg/jatokenizer"
 	"nihon-no-hikari-api/pkg/mailer"
@@ -187,6 +188,10 @@ func main() {
 	grammarHandler := grammar.NewHandler(grammarService, authMiddleware)
 	readingHandler := reading.NewHandler(readingService, authMiddleware)
 	generator := contentAI(cfg, pool)
+	aiJobs := ai.NewJobQueue(pool, cfg.AIPerMinute)
+	if generator != nil {
+		generator.Jobs = aiJobs
+	}
 	if cfg.AIQuestionEnabled {
 		questionHandler.ConfigureAI(generator)
 	}
@@ -197,7 +202,19 @@ func main() {
 		readingHandler.ConfigureAI(generator)
 	}
 	listeningHandler := listening.NewHandler(listeningService, authMiddleware)
+	if cfg.AIGrammarEnabled {
+		grammarHandler.ConfigureAI(generator)
+	}
+	if cfg.AIListeningEnabled {
+		listeningHandler.ConfigureAI(generator)
+	}
+	if cfg.AIKanjiEnabled {
+		kanjiHandler.ConfigureAI(generator)
+	}
 	jlptHandler := jlpt.NewHandler(jlptService, authMiddleware)
+	if cfg.AIJLPTEnabled {
+		jlptHandler.ConfigureAI(generator)
+	}
 	speakingHandler := speaking.NewHandler(speakingService, authMiddleware)
 	activityHandler := activity.NewHandler(activityService, authMiddleware)
 	srsHandler := srs.NewHandler(srsService, authMiddleware)
@@ -224,6 +241,7 @@ func main() {
 	jlptHandler.RegisterRoutes(app)
 	jlptHandler.RegisterMistakeRoutes(app, jlptMistakesService)
 	jlptHandler.RegisterPlacementRoutes(app, jlptPlacementService)
+	ai.RegisterAdmin(app, authMiddleware, generator, aiJobs)
 	speakingHandler.RegisterRoutes(app)
 	activityHandler.RegisterRoutes(app)
 	activity.RegisterHistory(app, pool, authMiddleware)
@@ -254,6 +272,7 @@ func main() {
 			achievementService.RunWorker,
 			leagueService.RunWorker,
 			certificateService.RunWorker,
+			aiJobs.Run,
 		},
 		closeDB: pool.Close,
 	}); err != nil {

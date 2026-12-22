@@ -1241,6 +1241,328 @@ definitions:
         example: true
         type: boolean
     type: object
+  internal_grammar.grammarAIRequest:
+    properties:
+      count:
+        type: integer
+      exclude:
+        items:
+          type: string
+        type: array
+      level:
+        type: string
+      mode:
+        type: string
+      pattern:
+        type: string
+      source:
+        type: string
+    type: object
+  internal_grammar.grammarAIResult:
+    properties:
+      examples:
+        items:
+          $ref: '#/definitions/internal_grammar.ExampleInput'
+        type: array
+      explanation_html:
+        type: string
+      formula:
+        items:
+          type: string
+        type: array
+      meaning_short:
+        type: string
+      notes_html:
+        type: string
+    type: object
+  internal_jlpt.AdminPackageSession:
+    properties:
+      duration_minutes:
+        type: integer
+      id:
+        type: string
+      order_index:
+        type: integer
+      questions:
+        items:
+          $ref: '#/definitions/internal_jlpt.AdminPackageSessionQuestion'
+        type: array
+      session_code:
+        $ref: '#/definitions/internal_jlpt.TimedSessionCode'
+      title:
+        type: string
+    type: object
+  internal_jlpt.AdminPackageSessionQuestion:
+    properties:
+      has_audio:
+        type: boolean
+      mondai_type:
+        $ref: '#/definitions/internal_jlpt.MondaiType'
+      order_index:
+        type: integer
+      points_weight:
+        type: number
+      prompt_text:
+        type: string
+      question_id:
+        type: string
+      section:
+        $ref: '#/definitions/internal_jlpt.Section'
+    type: object
+  internal_jlpt.ErrorResponse:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+      field_errors:
+        $ref: '#/definitions/internal_jlpt.FieldErrors'
+      success:
+        type: boolean
+    type: object
+  internal_jlpt.FieldErrors:
+    additionalProperties:
+      type: string
+    type: object
+  internal_jlpt.MondaiType:
+    enum:
+    - kanji_yomi
+    - hyouki
+    - gokeisei
+    - bunmyaku_kitei
+    - iikae
+    - youhou
+    - bunpou_keishiki
+    - narabekae
+    - bunshou_bunpou
+    - naiyou_rikai_tanbun
+    - naiyou_rikai_chuubun
+    - naiyou_rikai_choubun
+    - tougou_rikai_dokkai
+    - shuchou_rikai
+    - jouhou_kensaku
+    - kadai_rikai
+    - point_rikai
+    - gaiyou_rikai
+    - hatsuwa_hyougen
+    - sokuji_outou
+    - tougou_rikai_choukai
+    type: string
+    x-enum-varnames:
+    - MondaiKanjiYomi
+    - MondaiHyouki
+    - MondaiGokeisei
+    - MondaiBunmyakuKitei
+    - MondaiIikae
+    - MondaiYouhou
+    - MondaiBunpouKeishiki
+    - MondaiNarabekae
+    - MondaiBunshouBunpou
+    - MondaiNaiyouRikaiTanbun
+    - MondaiNaiyouRikaiChuubun
+    - MondaiNaiyouRikaiChoubun
+    - MondaiTougouRikaiDokkai
+    - MondaiShuchouRikai
+    - MondaiJouhouKensaku
+    - MondaiKadaiRikai
+    - MondaiPointRikai
+    - MondaiGaiyouRikai
+    - MondaiHatsuwaHyougen
+    - MondaiSokujiOutou
+    - MondaiTougouRikaiChoukai
+  internal_jlpt.NarabekaeSlots:
+    properties:
+      prefix:
+        type: string
+      star_slot:
+        type: integer
+      suffix:
+        type: string
+    type: object
+  internal_jlpt.PackageSessionQuestionInput:
+    properties:
+      order_index:
+        type: integer
+      points_weight:
+        type: number
+      question_id:
+        type: string
+    type: object
+  internal_jlpt.PackageSessionUpdateInput:
+    properties:
+      questions:
+        items:
+          $ref: '#/definitions/internal_jlpt.PackageSessionQuestionInput'
+        type: array
+      session_code:
+        $ref: '#/definitions/internal_jlpt.TimedSessionCode'
+    type: object
+  internal_jlpt.QuestionInput:
+    properties:
+      audio_media_id:
+        type: string
+      audio_pause_sec:
+        type: integer
+      audio_script:
+        items:
+          $ref: '#/definitions/nihon-no-hikari-api_internal_listening.ScriptTurn'
+        type: array
+      correct_index:
+        type: integer
+      explanation_html:
+        type: string
+      grammar_point_id:
+        type: string
+      image_media_id:
+        type: string
+      is_active:
+        type: boolean
+      kanji_id:
+        type: string
+      kotoba_id:
+        type: string
+      level:
+        type: string
+      mondai_type:
+        $ref: '#/definitions/internal_jlpt.MondaiType'
+      narabekae_slots:
+        $ref: '#/definitions/internal_jlpt.NarabekaeSlots'
+      options:
+        items:
+          $ref: '#/definitions/internal_jlpt.QuestionOptionInput'
+        type: array
+      points_weight:
+        type: number
+      prompt_html:
+        type: string
+      prompt_text:
+        type: string
+      section:
+        $ref: '#/definitions/internal_jlpt.Section'
+      stimulus_group_id:
+        type: string
+      usage:
+        $ref: '#/definitions/internal_jlpt.QuestionUsage'
+      version:
+        type: integer
+    type: object
+  internal_jlpt.QuestionOptionInput:
+    properties:
+      audio_media_id:
+        type: string
+      image_media_id:
+        type: string
+      label:
+        type: string
+      script_text:
+        type: string
+      voice:
+        type: string
+    type: object
+  internal_jlpt.QuestionUsage:
+    enum:
+    - mock
+    - placement
+    type: string
+    x-enum-varnames:
+    - UsageMock
+    - UsagePlacement
+  internal_jlpt.Section:
+    enum:
+    - moji_goi
+    - bunpou
+    - dokkai
+    - choukai
+    type: string
+    x-enum-varnames:
+    - SectionMojiGoi
+    - SectionBunpou
+    - SectionDokkai
+    - SectionChoukai
+  internal_jlpt.TimedSessionCode:
+    enum:
+    - gengo_dokkai
+    - moji_goi
+    - bunpou_dokkai
+    - choukai
+    type: string
+    x-enum-varnames:
+    - TimedSessionGengoDokkai
+    - TimedSessionMojiGoi
+    - TimedSessionBunpouDokkai
+    - TimedSessionChoukai
+  internal_jlpt.packageShortage:
+    properties:
+      missing:
+        type: integer
+      mondai_type:
+        $ref: '#/definitions/internal_jlpt.MondaiType'
+      section:
+        $ref: '#/definitions/internal_jlpt.Section'
+      session_code:
+        $ref: '#/definitions/internal_jlpt.TimedSessionCode'
+    type: object
+  internal_jlpt.packageSuggestion:
+    properties:
+      sessions:
+        items:
+          $ref: '#/definitions/internal_jlpt.AdminPackageSession'
+        type: array
+      shortages:
+        items:
+          $ref: '#/definitions/internal_jlpt.packageShortage'
+        type: array
+    type: object
+  internal_jlpt.packageSuggestionInput:
+    properties:
+      per_mondai:
+        type: integer
+      sessions:
+        items:
+          $ref: '#/definitions/internal_jlpt.PackageSessionUpdateInput'
+        type: array
+    type: object
+  internal_jlpt.questionAIDraft:
+    properties:
+      difficulty:
+        type: string
+      difficulty_rationale:
+        type: string
+      question:
+        $ref: '#/definitions/internal_jlpt.QuestionInput'
+    type: object
+  internal_jlpt.questionAIRequest:
+    properties:
+      count:
+        type: integer
+      difficulty:
+        type: string
+      exclude:
+        items:
+          type: string
+        type: array
+      level:
+        type: string
+      mondai_type:
+        $ref: '#/definitions/internal_jlpt.MondaiType'
+      section:
+        $ref: '#/definitions/internal_jlpt.Section'
+      source:
+        type: string
+      stimulus_group_id:
+        type: string
+      topic:
+        type: string
+      usage:
+        $ref: '#/definitions/internal_jlpt.QuestionUsage'
+    type: object
+  internal_jlpt.questionAIResult:
+    properties:
+      questions:
+        items:
+          $ref: '#/definitions/internal_jlpt.questionAIDraft'
+        type: array
+    type: object
   internal_kanji.AdminKanjiDetail:
     properties:
       character:
@@ -1662,6 +1984,30 @@ definitions:
       name_id:
         type: string
     type: object
+  internal_kanji.kanjiAIRequest:
+    properties:
+      count:
+        type: integer
+      exclude:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      level:
+        type: string
+    type: object
+  internal_kanji.kanjiAIResult:
+    properties:
+      examples:
+        items:
+          $ref: '#/definitions/internal_kanji.ManualExampleInput'
+        type: array
+      meanings_id:
+        items:
+          type: string
+        type: array
+    type: object
   internal_kotoba.ErrorResponse:
     properties:
       error:
@@ -1957,6 +2303,8 @@ definitions:
         type: string
       mode:
         type: string
+      source:
+        type: string
       topic:
         type: string
       types:
@@ -1967,6 +2315,118 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  internal_listening.Furigana:
+    properties:
+      reading:
+        type: string
+      text:
+        type: string
+    type: object
+  internal_listening.ItemInput:
+    properties:
+      correct_index:
+        type: integer
+      explanation_html:
+        type: string
+      id:
+        type: string
+      item_type:
+        $ref: '#/definitions/internal_listening.ItemType'
+      options:
+        items:
+          $ref: '#/definitions/internal_listening.OptionInput'
+        type: array
+      order_index:
+        type: integer
+      prompt_text:
+        type: string
+      question_position:
+        type: string
+      script:
+        items:
+          $ref: '#/definitions/internal_listening.ScriptTurn'
+        type: array
+      situation_image_media_id:
+        type: string
+    type: object
+  internal_listening.ItemType:
+    enum:
+    - kadai
+    - point
+    - gaiyou
+    - hatsuwa
+    - sokuji
+    - tougou
+    type: string
+    x-enum-varnames:
+    - ItemTypeKadai
+    - ItemTypePoint
+    - ItemTypeGaiyou
+    - ItemTypeHatsuwa
+    - ItemTypeSokuji
+    - ItemTypeTougou
+  internal_listening.OptionInput:
+    properties:
+      image_media_id:
+        type: string
+      index:
+        type: integer
+      label:
+        type: string
+      script_text:
+        type: string
+      voice:
+        type: string
+    type: object
+  internal_listening.ScriptTurn:
+    properties:
+      furigana:
+        items:
+          $ref: '#/definitions/internal_listening.Furigana'
+        type: array
+      pause_ms:
+        type: integer
+      speaker:
+        type: string
+      text:
+        type: string
+      voice:
+        type: string
+    type: object
+  internal_listening.listeningAIRequest:
+    properties:
+      count:
+        type: integer
+      exclude:
+        items:
+          type: string
+        type: array
+      item_type:
+        $ref: '#/definitions/internal_listening.ItemType'
+      level:
+        type: string
+      source:
+        type: string
+      topic:
+        type: string
+      turn_count:
+        type: integer
+      voices:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_listening.listeningAIResult:
+    properties:
+      description:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/internal_listening.ItemInput'
+        type: array
+      title:
+        type: string
     type: object
   internal_notification.UnsubscribeRequest:
     properties:
@@ -2925,6 +3385,8 @@ definitions:
         type: string
       question_count:
         type: integer
+      source:
+        type: string
       topic:
         type: string
     type: object
@@ -4080,6 +4542,28 @@ definitions:
       status:
         $ref: '#/definitions/nihon-no-hikari-api_internal_course_model.Status'
     type: object
+  nihon-no-hikari-api_internal_listening.Furigana:
+    properties:
+      reading:
+        type: string
+      text:
+        type: string
+    type: object
+  nihon-no-hikari-api_internal_listening.ScriptTurn:
+    properties:
+      furigana:
+        items:
+          $ref: '#/definitions/nihon-no-hikari-api_internal_listening.Furigana'
+        type: array
+      pause_ms:
+        type: integer
+      speaker:
+        type: string
+      text:
+        type: string
+      voice:
+        type: string
+    type: object
   nihon-no-hikari-api_internal_question.QuestionSet:
     properties:
       attempts_used:
@@ -4145,6 +4629,43 @@ definitions:
         type: string
       success:
         type: boolean
+    type: object
+  nihon-no-hikari-api_pkg_ai.Job:
+    properties:
+      created_at:
+        type: string
+      error_code:
+        type: string
+      error_message:
+        type: string
+      feature:
+        type: string
+      finished_at:
+        type: string
+      id:
+        type: string
+      level:
+        type: string
+      mondai_type:
+        type: string
+      request:
+        items:
+          type: integer
+        type: array
+      result:
+        items:
+          type: integer
+        type: array
+      section:
+        type: string
+      status:
+        type: string
+      target_id:
+        type: string
+      topic:
+        type: string
+      usage:
+        type: string
     type: object
   nihon-no-hikari-api_pkg_ai.Meta:
     properties:
@@ -4216,6 +4737,121 @@ definitions:
         type: string
       success:
         type: boolean
+    type: object
+  pkg_ai.ErrorResponse:
+    properties:
+      code:
+        type: string
+      error:
+        type: string
+      success:
+        type: boolean
+    type: object
+  pkg_ai.Job:
+    properties:
+      created_at:
+        type: string
+      error_code:
+        type: string
+      error_message:
+        type: string
+      feature:
+        type: string
+      finished_at:
+        type: string
+      id:
+        type: string
+      level:
+        type: string
+      mondai_type:
+        type: string
+      request:
+        items:
+          type: integer
+        type: array
+      result:
+        items:
+          type: integer
+        type: array
+      section:
+        type: string
+      status:
+        type: string
+      target_id:
+        type: string
+      topic:
+        type: string
+      usage:
+        type: string
+    type: object
+  pkg_ai.Meta:
+    properties:
+      generated_count:
+        type: integer
+      requested_count:
+        type: integer
+      valid_count:
+        type: integer
+    type: object
+  pkg_ai.Response:
+    properties:
+      data: {}
+      meta:
+        $ref: '#/definitions/pkg_ai.Meta'
+      success:
+        type: boolean
+    type: object
+  pkg_ai.UsageSummary:
+    properties:
+      attempts:
+        type: integer
+      cost_microusd:
+        type: integer
+      failed:
+        type: integer
+      feature:
+        type: string
+      input_tokens:
+        type: integer
+      model:
+        type: string
+      output_tokens:
+        type: integer
+      partial:
+        type: integer
+      pending:
+        type: integer
+      valid_count:
+        type: integer
+    type: object
+  pkg_ai.reviewFinding:
+    properties:
+      issue:
+        type: string
+      quote:
+        type: string
+      severity:
+        type: string
+      suggestion:
+        type: string
+    type: object
+  pkg_ai.reviewRequest:
+    properties:
+      content:
+        type: string
+      feature:
+        type: string
+      level:
+        type: string
+    type: object
+  pkg_ai.reviewResult:
+    properties:
+      findings:
+        items:
+          $ref: '#/definitions/pkg_ai.reviewFinding'
+        type: array
+      summary:
+        type: string
     type: object
 info:
   contact: {}
@@ -4428,6 +5064,229 @@ paths:
       summary: Ringkasan aktivitas harian pengguna
       tags:
       - Activity
+  /admin/ai/jobs:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/pkg_ai.Job'
+                type: array
+              success:
+                type: boolean
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Daftar pekerjaan AI milik admin yang masuk
+      tags:
+      - Admin AI
+  /admin/ai/jobs/{id}:
+    delete:
+      parameters:
+      - description: UUID pekerjaan
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Batalkan pekerjaan antre atau hapus hasil AI milik admin
+      tags:
+      - Admin AI
+    get:
+      parameters:
+      - description: UUID pekerjaan milik admin
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                $ref: '#/definitions/pkg_ai.Job'
+              success:
+                type: boolean
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Baca pekerjaan AI dan hasil drafnya
+      tags:
+      - Admin AI
+  /admin/ai/review:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Teks yang ditinjau
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/pkg_ai.reviewRequest'
+      - description: Isi 1 untuk menambahkan pekerjaan ke antrean
+        in: query
+        name: background
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/pkg_ai.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/pkg_ai.reviewResult'
+              type: object
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/pkg_ai.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/pkg_ai.Job'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Tinjau bahasa, level, dan jawaban pada draf
+      tags:
+      - Admin AI
+  /admin/ai/usage:
+    get:
+      parameters:
+      - default: 30
+        description: Jumlah hari dalam UTC (1–90)
+        in: query
+        name: days
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/pkg_ai.UsageSummary'
+                type: array
+              success:
+                type: boolean
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Ringkasan pemakaian AI seluruh aplikasi per modul dan model
+      tags:
+      - Admin AI
   /admin/catalog:
     get:
       description: Memerlukan role Admin. Mengambil konten termasuk draft dan arsip.
@@ -4776,6 +5635,68 @@ paths:
       summary: Pulihkan konten yang diarsipkan
       tags:
       - Admin Content
+  /admin/grammar/ai/generate:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Parameter generasi Bunpou
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/internal_grammar.grammarAIRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_grammar.grammarAIResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Buat draf pola atau contoh Bunpou
+      tags:
+      - Admin Bunpou
   /admin/grammar/points:
     get:
       parameters:
@@ -5248,6 +6169,134 @@ paths:
       summary: Perbarui topik Bunpou dengan optimistic locking (admin)
       tags:
       - Grammar Admin
+  /admin/jlpt/packages/{id}/suggest-questions:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: UUID paket
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Target per mondai dan susunan sesi draf
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/internal_jlpt.packageSuggestionInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                $ref: '#/definitions/internal_jlpt.packageSuggestion'
+              success:
+                type: boolean
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/internal_jlpt.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/internal_jlpt.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/internal_jlpt.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/internal_jlpt.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/internal_jlpt.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Pratinjau susunan soal yang belum dipakai untuk paket mock
+      tags:
+      - Admin JLPT
+  /admin/jlpt/questions/ai/generate:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Parameter generasi soal JLPT
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/internal_jlpt.questionAIRequest'
+      - description: Isi 1 untuk menambahkan pekerjaan ke antrean
+        in: query
+        name: background
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_jlpt.questionAIResult'
+              type: object
+        "202":
+          description: Accepted
+          schema:
+            allOf:
+            - $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.Job'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Buat kandidat soal bank Mock atau Placement JLPT
+      tags:
+      - Admin JLPT
   /admin/kanji:
     get:
       description: Mengambil daftar seluruh kanji (draft dan published) beserta arti
@@ -5408,6 +6457,68 @@ paths:
       summary: Perbarui data kanji dan contoh manual (admin)
       tags:
       - Kanji Admin
+  /admin/kanji/ai/generate:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Parameter generasi Kanji
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/internal_kanji.kanjiAIRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_kanji.kanjiAIResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Sarankan arti dan contoh kosakata untuk Kanji
+      tags:
+      - Admin Kanji
   /admin/kanji/radicals:
     get:
       produces:
@@ -6485,6 +7596,68 @@ paths:
       summary: Perbarui harga level
       tags:
       - Admin
+  /admin/listening/ai/generate:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Parameter generasi Choukai
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/internal_listening.listeningAIRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_listening.listeningAIResult'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            properties:
+              error:
+                type: string
+              success:
+                type: boolean
+            type: object
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Buat draf naskah dan latihan Choukai
+      tags:
+      - Admin Choukai
   /admin/me:
     get:
       description: Memastikan sesi pengguna memiliki role Admin.

@@ -326,6 +326,366 @@
                 }
             }
         },
+        "/admin/ai/jobs": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin AI"
+                ],
+                "summary": "Daftar pekerjaan AI milik admin yang masuk",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/pkg_ai.Job"
+                                    }
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/ai/jobs/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin AI"
+                ],
+                "summary": "Baca pekerjaan AI dan hasil drafnya",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UUID pekerjaan milik admin",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "$ref": "#/definitions/pkg_ai.Job"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin AI"
+                ],
+                "summary": "Batalkan pekerjaan antre atau hapus hasil AI milik admin",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UUID pekerjaan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/ai/review": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin AI"
+                ],
+                "summary": "Tinjau bahasa, level, dan jawaban pada draf",
+                "parameters": [
+                    {
+                        "description": "Teks yang ditinjau",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.reviewRequest"
+                        }
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Isi 1 untuk menambahkan pekerjaan ke antrean",
+                        "name": "background",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/pkg_ai.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/pkg_ai.reviewResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/pkg_ai.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/pkg_ai.Job"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/ai/usage": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin AI"
+                ],
+                "summary": "Ringkasan pemakaian AI seluruh aplikasi per modul dan model",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "default": 30,
+                        "description": "Jumlah hari dalam UTC (1–90)",
+                        "name": "days",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/pkg_ai.UsageSummary"
+                                    }
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/pkg_ai.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/catalog": {
             "get": {
                 "security": [
@@ -840,6 +1200,108 @@
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/grammar/ai/generate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Bunpou"
+                ],
+                "summary": "Buat draf pola atau contoh Bunpou",
+                "parameters": [
+                    {
+                        "description": "Parameter generasi Bunpou",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_grammar.grammarAIRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_grammar.grammarAIResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
                         }
                     }
                 }
@@ -1570,6 +2032,215 @@
                 }
             }
         },
+        "/admin/jlpt/packages/{id}/suggest-questions": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin JLPT"
+                ],
+                "summary": "Pratinjau susunan soal yang belum dipakai untuk paket mock",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "UUID paket",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Target per mondai dan susunan sesi draf",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_jlpt.packageSuggestionInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "$ref": "#/definitions/internal_jlpt.packageSuggestion"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/internal_jlpt.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/internal_jlpt.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/internal_jlpt.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/internal_jlpt.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/internal_jlpt.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/jlpt/questions/ai/generate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin JLPT"
+                ],
+                "summary": "Buat kandidat soal bank Mock atau Placement JLPT",
+                "parameters": [
+                    {
+                        "description": "Parameter generasi soal JLPT",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_jlpt.questionAIRequest"
+                        }
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Isi 1 untuk menambahkan pekerjaan ke antrean",
+                        "name": "background",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_jlpt.questionAIResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.Job"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/admin/kanji": {
             "get": {
                 "security": [
@@ -1659,6 +2330,108 @@
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/internal_kanji.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/kanji/ai/generate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Kanji"
+                ],
+                "summary": "Sarankan arti dan contoh kosakata untuk Kanji",
+                "parameters": [
+                    {
+                        "description": "Parameter generasi Kanji",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_kanji.kanjiAIRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_kanji.kanjiAIResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
                         }
                     }
                 }
@@ -3437,6 +4210,108 @@
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/nihon-no-hikari-api_pkg_utils.ErrorRes"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/listening/ai/generate": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Admin Choukai"
+                ],
+                "summary": "Buat draf naskah dan latihan Choukai",
+                "parameters": [
+                    {
+                        "description": "Parameter generasi Choukai",
+                        "name": "input",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_listening.listeningAIRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_listening.listeningAIResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/nihon-no-hikari-api_pkg_ai.ErrorResponse"
                         }
                     }
                 }
@@ -10645,6 +11520,470 @@
                 }
             }
         },
+        "internal_grammar.grammarAIRequest": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "exclude": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "pattern": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_grammar.grammarAIResult": {
+            "type": "object",
+            "properties": {
+                "examples": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_grammar.ExampleInput"
+                    }
+                },
+                "explanation_html": {
+                    "type": "string"
+                },
+                "formula": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "meaning_short": {
+                    "type": "string"
+                },
+                "notes_html": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_jlpt.AdminPackageSession": {
+            "type": "object",
+            "properties": {
+                "duration_minutes": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_jlpt.AdminPackageSessionQuestion"
+                    }
+                },
+                "session_code": {
+                    "$ref": "#/definitions/internal_jlpt.TimedSessionCode"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_jlpt.AdminPackageSessionQuestion": {
+            "type": "object",
+            "properties": {
+                "has_audio": {
+                    "type": "boolean"
+                },
+                "mondai_type": {
+                    "$ref": "#/definitions/internal_jlpt.MondaiType"
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "points_weight": {
+                    "type": "number"
+                },
+                "prompt_text": {
+                    "type": "string"
+                },
+                "question_id": {
+                    "type": "string"
+                },
+                "section": {
+                    "$ref": "#/definitions/internal_jlpt.Section"
+                }
+            }
+        },
+        "internal_jlpt.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "field_errors": {
+                    "$ref": "#/definitions/internal_jlpt.FieldErrors"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "internal_jlpt.FieldErrors": {
+            "type": "object",
+            "additionalProperties": {
+                "type": "string"
+            }
+        },
+        "internal_jlpt.MondaiType": {
+            "type": "string",
+            "enum": [
+                "kanji_yomi",
+                "hyouki",
+                "gokeisei",
+                "bunmyaku_kitei",
+                "iikae",
+                "youhou",
+                "bunpou_keishiki",
+                "narabekae",
+                "bunshou_bunpou",
+                "naiyou_rikai_tanbun",
+                "naiyou_rikai_chuubun",
+                "naiyou_rikai_choubun",
+                "tougou_rikai_dokkai",
+                "shuchou_rikai",
+                "jouhou_kensaku",
+                "kadai_rikai",
+                "point_rikai",
+                "gaiyou_rikai",
+                "hatsuwa_hyougen",
+                "sokuji_outou",
+                "tougou_rikai_choukai"
+            ],
+            "x-enum-varnames": [
+                "MondaiKanjiYomi",
+                "MondaiHyouki",
+                "MondaiGokeisei",
+                "MondaiBunmyakuKitei",
+                "MondaiIikae",
+                "MondaiYouhou",
+                "MondaiBunpouKeishiki",
+                "MondaiNarabekae",
+                "MondaiBunshouBunpou",
+                "MondaiNaiyouRikaiTanbun",
+                "MondaiNaiyouRikaiChuubun",
+                "MondaiNaiyouRikaiChoubun",
+                "MondaiTougouRikaiDokkai",
+                "MondaiShuchouRikai",
+                "MondaiJouhouKensaku",
+                "MondaiKadaiRikai",
+                "MondaiPointRikai",
+                "MondaiGaiyouRikai",
+                "MondaiHatsuwaHyougen",
+                "MondaiSokujiOutou",
+                "MondaiTougouRikaiChoukai"
+            ]
+        },
+        "internal_jlpt.NarabekaeSlots": {
+            "type": "object",
+            "properties": {
+                "prefix": {
+                    "type": "string"
+                },
+                "star_slot": {
+                    "type": "integer"
+                },
+                "suffix": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_jlpt.PackageSessionQuestionInput": {
+            "type": "object",
+            "properties": {
+                "order_index": {
+                    "type": "integer"
+                },
+                "points_weight": {
+                    "type": "number"
+                },
+                "question_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_jlpt.PackageSessionUpdateInput": {
+            "type": "object",
+            "properties": {
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_jlpt.PackageSessionQuestionInput"
+                    }
+                },
+                "session_code": {
+                    "$ref": "#/definitions/internal_jlpt.TimedSessionCode"
+                }
+            }
+        },
+        "internal_jlpt.QuestionInput": {
+            "type": "object",
+            "properties": {
+                "audio_media_id": {
+                    "type": "string"
+                },
+                "audio_pause_sec": {
+                    "type": "integer"
+                },
+                "audio_script": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/nihon-no-hikari-api_internal_listening.ScriptTurn"
+                    }
+                },
+                "correct_index": {
+                    "type": "integer"
+                },
+                "explanation_html": {
+                    "type": "string"
+                },
+                "grammar_point_id": {
+                    "type": "string"
+                },
+                "image_media_id": {
+                    "type": "string"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "kanji_id": {
+                    "type": "string"
+                },
+                "kotoba_id": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "mondai_type": {
+                    "$ref": "#/definitions/internal_jlpt.MondaiType"
+                },
+                "narabekae_slots": {
+                    "$ref": "#/definitions/internal_jlpt.NarabekaeSlots"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_jlpt.QuestionOptionInput"
+                    }
+                },
+                "points_weight": {
+                    "type": "number"
+                },
+                "prompt_html": {
+                    "type": "string"
+                },
+                "prompt_text": {
+                    "type": "string"
+                },
+                "section": {
+                    "$ref": "#/definitions/internal_jlpt.Section"
+                },
+                "stimulus_group_id": {
+                    "type": "string"
+                },
+                "usage": {
+                    "$ref": "#/definitions/internal_jlpt.QuestionUsage"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_jlpt.QuestionOptionInput": {
+            "type": "object",
+            "properties": {
+                "audio_media_id": {
+                    "type": "string"
+                },
+                "image_media_id": {
+                    "type": "string"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "script_text": {
+                    "type": "string"
+                },
+                "voice": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_jlpt.QuestionUsage": {
+            "type": "string",
+            "enum": [
+                "mock",
+                "placement"
+            ],
+            "x-enum-varnames": [
+                "UsageMock",
+                "UsagePlacement"
+            ]
+        },
+        "internal_jlpt.Section": {
+            "type": "string",
+            "enum": [
+                "moji_goi",
+                "bunpou",
+                "dokkai",
+                "choukai"
+            ],
+            "x-enum-varnames": [
+                "SectionMojiGoi",
+                "SectionBunpou",
+                "SectionDokkai",
+                "SectionChoukai"
+            ]
+        },
+        "internal_jlpt.TimedSessionCode": {
+            "type": "string",
+            "enum": [
+                "gengo_dokkai",
+                "moji_goi",
+                "bunpou_dokkai",
+                "choukai"
+            ],
+            "x-enum-varnames": [
+                "TimedSessionGengoDokkai",
+                "TimedSessionMojiGoi",
+                "TimedSessionBunpouDokkai",
+                "TimedSessionChoukai"
+            ]
+        },
+        "internal_jlpt.packageShortage": {
+            "type": "object",
+            "properties": {
+                "missing": {
+                    "type": "integer"
+                },
+                "mondai_type": {
+                    "$ref": "#/definitions/internal_jlpt.MondaiType"
+                },
+                "section": {
+                    "$ref": "#/definitions/internal_jlpt.Section"
+                },
+                "session_code": {
+                    "$ref": "#/definitions/internal_jlpt.TimedSessionCode"
+                }
+            }
+        },
+        "internal_jlpt.packageSuggestion": {
+            "type": "object",
+            "properties": {
+                "sessions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_jlpt.AdminPackageSession"
+                    }
+                },
+                "shortages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_jlpt.packageShortage"
+                    }
+                }
+            }
+        },
+        "internal_jlpt.packageSuggestionInput": {
+            "type": "object",
+            "properties": {
+                "per_mondai": {
+                    "type": "integer"
+                },
+                "sessions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_jlpt.PackageSessionUpdateInput"
+                    }
+                }
+            }
+        },
+        "internal_jlpt.questionAIDraft": {
+            "type": "object",
+            "properties": {
+                "difficulty": {
+                    "type": "string"
+                },
+                "difficulty_rationale": {
+                    "type": "string"
+                },
+                "question": {
+                    "$ref": "#/definitions/internal_jlpt.QuestionInput"
+                }
+            }
+        },
+        "internal_jlpt.questionAIRequest": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "difficulty": {
+                    "type": "string"
+                },
+                "exclude": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "level": {
+                    "type": "string"
+                },
+                "mondai_type": {
+                    "$ref": "#/definitions/internal_jlpt.MondaiType"
+                },
+                "section": {
+                    "$ref": "#/definitions/internal_jlpt.Section"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "stimulus_group_id": {
+                    "type": "string"
+                },
+                "topic": {
+                    "type": "string"
+                },
+                "usage": {
+                    "$ref": "#/definitions/internal_jlpt.QuestionUsage"
+                }
+            }
+        },
+        "internal_jlpt.questionAIResult": {
+            "type": "object",
+            "properties": {
+                "questions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_jlpt.questionAIDraft"
+                    }
+                }
+            }
+        },
         "internal_kanji.AdminKanjiDetail": {
             "type": "object",
             "properties": {
@@ -11283,6 +12622,43 @@
                 }
             }
         },
+        "internal_kanji.kanjiAIRequest": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "exclude": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_kanji.kanjiAIResult": {
+            "type": "object",
+            "properties": {
+                "examples": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_kanji.ManualExampleInput"
+                    }
+                },
+                "meanings_id": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "internal_kotoba.ErrorResponse": {
             "type": "object",
             "properties": {
@@ -11713,6 +13089,9 @@
                 "mode": {
                     "type": "string"
                 },
+                "source": {
+                    "type": "string"
+                },
                 "topic": {
                     "type": "string"
                 },
@@ -11727,6 +13106,172 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "internal_listening.Furigana": {
+            "type": "object",
+            "properties": {
+                "reading": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_listening.ItemInput": {
+            "type": "object",
+            "properties": {
+                "correct_index": {
+                    "type": "integer"
+                },
+                "explanation_html": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "item_type": {
+                    "$ref": "#/definitions/internal_listening.ItemType"
+                },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_listening.OptionInput"
+                    }
+                },
+                "order_index": {
+                    "type": "integer"
+                },
+                "prompt_text": {
+                    "type": "string"
+                },
+                "question_position": {
+                    "type": "string"
+                },
+                "script": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_listening.ScriptTurn"
+                    }
+                },
+                "situation_image_media_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_listening.ItemType": {
+            "type": "string",
+            "enum": [
+                "kadai",
+                "point",
+                "gaiyou",
+                "hatsuwa",
+                "sokuji",
+                "tougou"
+            ],
+            "x-enum-varnames": [
+                "ItemTypeKadai",
+                "ItemTypePoint",
+                "ItemTypeGaiyou",
+                "ItemTypeHatsuwa",
+                "ItemTypeSokuji",
+                "ItemTypeTougou"
+            ]
+        },
+        "internal_listening.OptionInput": {
+            "type": "object",
+            "properties": {
+                "image_media_id": {
+                    "type": "string"
+                },
+                "index": {
+                    "type": "integer"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "script_text": {
+                    "type": "string"
+                },
+                "voice": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_listening.ScriptTurn": {
+            "type": "object",
+            "properties": {
+                "furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_listening.Furigana"
+                    }
+                },
+                "pause_ms": {
+                    "type": "integer"
+                },
+                "speaker": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "voice": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_listening.listeningAIRequest": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "exclude": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "item_type": {
+                    "$ref": "#/definitions/internal_listening.ItemType"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "topic": {
+                    "type": "string"
+                },
+                "turn_count": {
+                    "type": "integer"
+                },
+                "voices": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "internal_listening.listeningAIResult": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_listening.ItemInput"
+                    }
+                },
+                "title": {
+                    "type": "string"
                 }
             }
         },
@@ -13162,6 +14707,9 @@
                 },
                 "question_count": {
                     "type": "integer"
+                },
+                "source": {
+                    "type": "string"
                 },
                 "topic": {
                     "type": "string"
@@ -14907,6 +16455,40 @@
                 }
             }
         },
+        "nihon-no-hikari-api_internal_listening.Furigana": {
+            "type": "object",
+            "properties": {
+                "reading": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "nihon-no-hikari-api_internal_listening.ScriptTurn": {
+            "type": "object",
+            "properties": {
+                "furigana": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/nihon-no-hikari-api_internal_listening.Furigana"
+                    }
+                },
+                "pause_ms": {
+                    "type": "integer"
+                },
+                "speaker": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "voice": {
+                    "type": "string"
+                }
+            }
+        },
         "nihon-no-hikari-api_internal_question.QuestionSet": {
             "type": "object",
             "properties": {
@@ -15001,6 +16583,62 @@
                 },
                 "success": {
                     "type": "boolean"
+                }
+            }
+        },
+        "nihon-no-hikari-api_pkg_ai.Job": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "error_code": {
+                    "type": "string"
+                },
+                "error_message": {
+                    "type": "string"
+                },
+                "feature": {
+                    "type": "string"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "mondai_type": {
+                    "type": "string"
+                },
+                "request": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "result": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "section": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "target_id": {
+                    "type": "string"
+                },
+                "topic": {
+                    "type": "string"
+                },
+                "usage": {
+                    "type": "string"
                 }
             }
         },
@@ -15109,6 +16747,182 @@
                 },
                 "success": {
                     "type": "boolean"
+                }
+            }
+        },
+        "pkg_ai.ErrorResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "pkg_ai.Job": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "error_code": {
+                    "type": "string"
+                },
+                "error_message": {
+                    "type": "string"
+                },
+                "feature": {
+                    "type": "string"
+                },
+                "finished_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                },
+                "mondai_type": {
+                    "type": "string"
+                },
+                "request": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "result": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "section": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "target_id": {
+                    "type": "string"
+                },
+                "topic": {
+                    "type": "string"
+                },
+                "usage": {
+                    "type": "string"
+                }
+            }
+        },
+        "pkg_ai.Meta": {
+            "type": "object",
+            "properties": {
+                "generated_count": {
+                    "type": "integer"
+                },
+                "requested_count": {
+                    "type": "integer"
+                },
+                "valid_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "pkg_ai.Response": {
+            "type": "object",
+            "properties": {
+                "data": {},
+                "meta": {
+                    "$ref": "#/definitions/pkg_ai.Meta"
+                },
+                "success": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "pkg_ai.UsageSummary": {
+            "type": "object",
+            "properties": {
+                "attempts": {
+                    "type": "integer"
+                },
+                "cost_microusd": {
+                    "type": "integer"
+                },
+                "failed": {
+                    "type": "integer"
+                },
+                "feature": {
+                    "type": "string"
+                },
+                "input_tokens": {
+                    "type": "integer"
+                },
+                "model": {
+                    "type": "string"
+                },
+                "output_tokens": {
+                    "type": "integer"
+                },
+                "partial": {
+                    "type": "integer"
+                },
+                "pending": {
+                    "type": "integer"
+                },
+                "valid_count": {
+                    "type": "integer"
+                }
+            }
+        },
+        "pkg_ai.reviewFinding": {
+            "type": "object",
+            "properties": {
+                "issue": {
+                    "type": "string"
+                },
+                "quote": {
+                    "type": "string"
+                },
+                "severity": {
+                    "type": "string"
+                },
+                "suggestion": {
+                    "type": "string"
+                }
+            }
+        },
+        "pkg_ai.reviewRequest": {
+            "type": "object",
+            "properties": {
+                "content": {
+                    "type": "string"
+                },
+                "feature": {
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string"
+                }
+            }
+        },
+        "pkg_ai.reviewResult": {
+            "type": "object",
+            "properties": {
+                "findings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pkg_ai.reviewFinding"
+                    }
+                },
+                "summary": {
+                    "type": "string"
                 }
             }
         }

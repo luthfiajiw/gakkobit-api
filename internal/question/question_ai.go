@@ -1,6 +1,7 @@
 package question
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"unicode/utf8"
@@ -73,7 +74,7 @@ type questionAIResult struct {
 // @Failure 429,502,503 {object} ai.ErrorResponse
 // @Router /admin/question-sets/ai/generate [post]
 func (h *Handler) generateQuestions() fiber.Handler {
-	return ai.Handler(h.generator != nil, func(c fiber.Ctx, user uuid.UUID, r questionAIRequest) (questionAIResult, ai.Meta, error) {
+	return ai.Handler(h.generator, "question", func(ctx context.Context, user uuid.UUID, r questionAIRequest) (questionAIResult, ai.Meta, error) {
 		if err := r.validate(); err != nil {
 			return questionAIResult{}, ai.Meta{}, err
 		}
@@ -89,7 +90,7 @@ func (h *Handler) generateQuestions() fiber.Handler {
 		if r.Count == 1 && len(r.Exclude) > 0 {
 			operation = "regenerate"
 		}
-		result, meta, err := ai.Generate(c.Context(), h.generator, user, "question", operation, r, prompt, r.Count, r.validateQuestions)
+		result, meta, err := ai.Generate(ctx, h.generator, user, "question", operation, r, prompt, r.Count, r.validateQuestions)
 		return questionAIResult{Questions: result.Validated}, meta, err
 	})
 }

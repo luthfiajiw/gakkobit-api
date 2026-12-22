@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"nihon-no-hikari-api/pkg/ai"
 	"nihon-no-hikari-api/pkg/middleware"
 	"nihon-no-hikari-api/pkg/utils"
 
@@ -18,7 +19,10 @@ import (
 type Handler struct {
 	service    Service
 	middleware middleware.Middleware
+	generator  *ai.Engine
 }
+
+func (h *Handler) ConfigureAI(engine *ai.Engine) { h.generator = engine }
 
 func NewHandler(service Service, m middleware.Middleware) *Handler {
 	return &Handler{service: service, middleware: m}
@@ -33,6 +37,7 @@ func (h *Handler) RegisterRoutes(app *fiber.App) {
 	student.Post("/points/:id/star-check", h.studentCheckStar)
 
 	admin := app.Group("/api/v1/admin/grammar", h.middleware.AuthMiddleware(), h.middleware.RequireRole("Admin"))
+	admin.Post("/ai/generate", h.generateGrammar())
 	admin.Get("/topics", h.adminListTopics)
 	admin.Post("/topics", h.adminCreateTopic)
 	admin.Get("/topics/:id", h.adminGetTopic)

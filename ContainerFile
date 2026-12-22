@@ -3,8 +3,6 @@ FROM golang:1.26.4-alpine AS base
 
 WORKDIR /app
 
-RUN apk add --no-cache git
-
 COPY go.mod go.sum ./
 RUN go mod download
 

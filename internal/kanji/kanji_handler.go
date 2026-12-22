@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"nihon-no-hikari-api/pkg/ai"
 	"nihon-no-hikari-api/pkg/middleware"
 	"nihon-no-hikari-api/pkg/utils"
 
@@ -19,7 +20,10 @@ import (
 type Handler struct {
 	service    Service
 	middleware middleware.Middleware
+	generator  *ai.Engine
 }
+
+func (h *Handler) ConfigureAI(engine *ai.Engine) { h.generator = engine }
 
 func NewHandler(service Service, m middleware.Middleware) *Handler {
 	return &Handler{service: service, middleware: m}
@@ -33,6 +37,7 @@ func (h *Handler) RegisterRoutes(app *fiber.App) {
 	student.Get("/:id", h.studentDetail)
 
 	admin := app.Group("/api/v1/admin/kanji", h.middleware.AuthMiddleware(), h.middleware.RequireRole("Admin"))
+	admin.Post("/ai/generate", h.generateKanji())
 	admin.Get("/radicals", h.adminRadicals)
 	admin.Put("/radicals/:id", h.adminUpdateRadical)
 	admin.Get("", h.adminList)

@@ -46,6 +46,7 @@ type Service interface {
 	// Admin Packages
 	ListAdminPackages(ctx context.Context, f PackageFilter) ([]AdminPackageSummary, utils.PaginationMeta, error)
 	GetAdminPackage(ctx context.Context, id uuid.UUID) (AdminPackageDetail, error)
+	SuggestPackage(ctx context.Context, id uuid.UUID, in packageSuggestionInput) (packageSuggestion, error)
 	CreatePackage(ctx context.Context, in CreatePackageInput) (AdminPackageDetail, error)
 	UpdatePackage(ctx context.Context, id uuid.UUID, in UpdatePackageInput) (AdminPackageDetail, error)
 	PublishPackage(ctx context.Context, id uuid.UUID, isPublished bool) (AdminPackageDetail, error)

@@ -31,6 +31,7 @@ type Engine struct {
 	Timeout                         time.Duration
 	Retries, PerMinute, PerDay      int
 	Budget, InputPrice, OutputPrice float64 // Budget in USD; prices in USD per million tokens.
+	Jobs                            *JobQueue
 }
 
 type Meta struct {
