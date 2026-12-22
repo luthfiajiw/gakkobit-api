@@ -2,6 +2,7 @@ package srs
 
 import (
 	"errors"
+	"nihon-no-hikari-api/internal/learningaccess"
 
 	"nihon-no-hikari-api/pkg/middleware"
 	"nihon-no-hikari-api/pkg/utils"
@@ -149,6 +150,9 @@ func (h *Handler) submitReview(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: "format data tidak valid"})
 	}
 
+	if req.Validate() == nil && !learningaccess.From(c.Context()).Allows(string(req.ItemType), req.ItemID) {
+		return learningaccess.Locked(c)
+	}
 	result, err := h.service.SubmitReview(c.Context(), userID, req)
 	if err != nil {
 		switch {

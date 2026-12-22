@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"nihon-no-hikari-api/internal/learningaccess"
 	"strings"
 
 	"nihon-no-hikari-api/pkg/ai"
@@ -152,6 +153,9 @@ func (h *Handler) studentDetail(c fiber.Ctx) error {
 	if err != nil {
 		return respondError(c, err)
 	}
+	if !learningaccess.From(c.Context()).Allows("reading", id) {
+		return learningaccess.Locked(c)
+	}
 	detail, err := h.service.GetStudentDetail(c.Context(), userID, id)
 	if err != nil {
 		return respondError(c, err)
@@ -172,6 +176,9 @@ func (h *Handler) studentCheckAnswers(c fiber.Ctx) error {
 	req, err := decodeStrictJSON[CheckAnswersRequest](c)
 	if err != nil {
 		return respondError(c, err)
+	}
+	if !learningaccess.From(c.Context()).Allows("reading", id) {
+		return learningaccess.Locked(c)
 	}
 	data, err := h.service.CheckAnswers(c.Context(), userID, id, req)
 	if err != nil {

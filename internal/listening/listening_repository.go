@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"nihon-no-hikari-api/internal/learningaccess"
 	"time"
 
 	"nihon-no-hikari-api/pkg/db"
@@ -148,6 +149,7 @@ func (r *dbRepository) ListStudentSetsPaginated(ctx context.Context, userID uuid
 		FROM listening_sets s
 		JOIN levels l ON l.id = s.level_id
 		WHERE s.is_published = true
+		  AND ($6::uuid[] IS NULL OR s.id=ANY($6::uuid[]))
 		  AND l.is_active = true
 		  AND ($1 = '' OR l.code = $1)
 		  AND ($2 = '' OR s.item_type::text = $2)
@@ -178,9 +180,9 @@ func (r *dbRepository) ListStudentSetsPaginated(ctx context.Context, userID uuid
 		err  error
 	)
 	if f.Pagination.Paginated {
-		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy+` LIMIT $6 OFFSET $7`, f.Level, f.Type, f.Search, userID, dayStr, f.Pagination.Limit, f.Pagination.Offset())
+		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy+` LIMIT $7 OFFSET $8`, f.Level, f.Type, f.Search, userID, dayStr, learningaccess.From(ctx).IDs("listening"), f.Pagination.Limit, f.Pagination.Offset())
 	} else {
-		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy, f.Level, f.Type, f.Search, userID, dayStr)
+		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy, f.Level, f.Type, f.Search, userID, dayStr, learningaccess.From(ctx).IDs("listening"))
 	}
 	if err != nil {
 		return nil, 0, err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"nihon-no-hikari-api/internal/learningaccess"
 	"time"
 	"unicode/utf8"
 
@@ -227,6 +228,7 @@ func (r *dbRepository) ListStudentPaginated(ctx context.Context, userID uuid.UUI
 		FROM readings r
 		JOIN levels l ON l.id = r.level_id
 		WHERE r.is_published = true
+		  AND ($5::uuid[] IS NULL OR r.id=ANY($5::uuid[]))
 		  AND l.is_active = true
 		  AND ($1 = '' OR l.code = $1)
 		  AND ($2 = '' OR strpos(lower(r.title || ' ' || r.body_raw), lower($2)) > 0)
@@ -258,9 +260,9 @@ func (r *dbRepository) ListStudentPaginated(ctx context.Context, userID uuid.UUI
 		err  error
 	)
 	if f.Pagination.Paginated {
-		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy+` LIMIT $5 OFFSET $6`, f.Level, f.Search, userID, dayStr, f.Pagination.Limit, f.Pagination.Offset())
+		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy+` LIMIT $6 OFFSET $7`, f.Level, f.Search, userID, dayStr, learningaccess.From(ctx).IDs("reading"), f.Pagination.Limit, f.Pagination.Offset())
 	} else {
-		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy, f.Level, f.Search, userID, dayStr)
+		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy, f.Level, f.Search, userID, dayStr, learningaccess.From(ctx).IDs("reading"))
 	}
 	if err != nil {
 		return nil, 0, err

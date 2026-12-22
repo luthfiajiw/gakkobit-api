@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"nihon-no-hikari-api/internal/learningaccess"
 	"time"
 
 	"nihon-no-hikari-api/pkg/db"
@@ -84,6 +85,7 @@ func (r *dbRepository) ListStudentPaginated(ctx context.Context, f Filter) ([]Ka
 		LEFT JOIN levels l ON l.id = k.level_id
 		LEFT JOIN kanji_radicals kr ON kr.id = k.radical_id
 		WHERE k.is_published = true
+		  AND ($3::uuid[] IS NULL OR k.id=ANY($3::uuid[]))
 		  AND l.is_active = true
 		  AND ($1 = '' OR l.code = $1)
 		  AND (
@@ -119,9 +121,9 @@ func (r *dbRepository) ListStudentPaginated(ctx context.Context, f Filter) ([]Ka
 		err  error
 	)
 	if f.Pagination.Paginated {
-		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy+` LIMIT $3 OFFSET $4`, f.Level, f.Search, f.Pagination.Limit, f.Pagination.Offset())
+		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy+` LIMIT $4 OFFSET $5`, f.Level, f.Search, learningaccess.From(ctx).IDs("kanji"), f.Pagination.Limit, f.Pagination.Offset())
 	} else {
-		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy, f.Level, f.Search)
+		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy, f.Level, f.Search, learningaccess.From(ctx).IDs("kanji"))
 	}
 	if err != nil {
 		return nil, 0, err

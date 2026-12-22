@@ -13,10 +13,8 @@ import (
 )
 
 func TestModuleAndLessonProgressSynchronizationDatabase(t *testing.T) {
-	pool := testdb.New(t, 30)
+	pool := testdb.New(t, 31)
 	ctx := context.Background()
-	userID, _, _, _ := testdb.Fixture(t, pool)
-	testdb.Migrate(t, pool, 31, "up")
 	repo := NewRepository(pool)
 
 	exec := func(sql string, args ...any) {
@@ -26,17 +24,14 @@ func TestModuleAndLessonProgressSynchronizationDatabase(t *testing.T) {
 		}
 	}
 
-	var courseID, module1ID uuid.UUID
-	if err := pool.QueryRow(ctx, `SELECT m.course_id, m.id FROM modules m WHERE m.is_published = true LIMIT 1`).Scan(&courseID, &module1ID); err != nil {
-		t.Fatal(err)
-	}
-
-	// Remove default fixture practice quiz from module 1's first lesson so we can test direct lesson completion.
-	var lesson1AID uuid.UUID
-	if err := pool.QueryRow(ctx, `SELECT id FROM lessons WHERE module_id = $1 AND is_published = true ORDER BY order_index ASC LIMIT 1`, module1ID).Scan(&lesson1AID); err != nil {
-		t.Fatal(err)
-	}
-	exec(`DELETE FROM question_sets WHERE lesson_id = $1`, lesson1AID)
+	userID, courseID, module1ID, lesson1AID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	exec(`INSERT INTO users(id,email,display_name) VALUES($1,'course-progress@test.test','Student')`, userID)
+	exec(`INSERT INTO courses(id,level_id,slug,title,is_published)
+		SELECT $1,id,'progress-test','Course',true FROM levels WHERE code='N5'`, courseID)
+	exec(`INSERT INTO modules(id,course_id,slug,title,order_index,is_entry,is_published)
+		VALUES($1,$2,'module-1','Module 1',0,true,true)`, module1ID, courseID)
+	exec(`INSERT INTO lessons(id,module_id,slug,title,order_index,is_entry,is_published,content)
+		VALUES($1,$2,'lesson-1a','Lesson 1A',0,true,true,'{}')`, lesson1AID, module1ID)
 
 	// Add a second lesson in module 1.
 	lesson1BID := uuid.New()

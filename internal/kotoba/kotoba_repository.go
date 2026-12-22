@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"nihon-no-hikari-api/internal/learningaccess"
 	"time"
 
 	"nihon-no-hikari-api/pkg/db"
@@ -102,16 +103,17 @@ func (r *dbRepository) ListPaginated(ctx context.Context, f Filter, admin bool) 
         WHERE ($1 OR (t.is_active AND t.is_visible AND l.is_active)) AND ($2='' OR l.code=$2)
         AND ($3='' OR strpos(lower(t.title || ' ' || t.description),lower($3))>0)
         AND ($4='' OR $4='all' OR ($4='active' AND t.is_active) OR ($4='inactive' AND NOT t.is_active))
-        AND ($5='' OR $5='all' OR t.category=$5)`
+        AND ($5='' OR $5='all' OR t.category=$5)
+        AND ($6::uuid[] IS NULL OR EXISTS(SELECT FROM kotoba_vocabularies v WHERE v.topic_id=t.id AND v.id=ANY($6::uuid[])))`
 
 	var rows pgx.Rows
 	var err error
 	if f.Pagination.Paginated {
 		rows, err = r.q.Query(ctx, `SELECT `+topicColumns+`, '[]'::jsonb, count(*) OVER()`+topicFrom+topicWhere+`
-        ORDER BY `+order+` LIMIT $6 OFFSET $7`, admin, f.Level, search, f.Status, f.Category, f.Pagination.Limit, f.Pagination.Offset())
+        ORDER BY `+order+` LIMIT $7 OFFSET $8`, admin, f.Level, search, f.Status, f.Category, learningaccess.From(ctx).IDs("vocabulary"), f.Pagination.Limit, f.Pagination.Offset())
 	} else {
 		rows, err = r.q.Query(ctx, `SELECT `+topicColumns+`, '[]'::jsonb, count(*) OVER()`+topicFrom+topicWhere+`
-        ORDER BY `+order, admin, f.Level, search, f.Status, f.Category)
+        ORDER BY `+order, admin, f.Level, search, f.Status, f.Category, learningaccess.From(ctx).IDs("vocabulary"))
 	}
 	if err != nil {
 		return nil, 0, err

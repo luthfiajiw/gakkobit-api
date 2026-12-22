@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"nihon-no-hikari-api/internal/activity"
 	"nihon-no-hikari-api/pkg/db"
 )
 
@@ -16,12 +17,13 @@ type socialSettings struct {
 }
 
 type publicProfile struct {
-	DisplayName string   `json:"display_name"`
-	Username    string   `json:"username"`
-	AvatarURL   *string  `json:"avatar_url"`
-	TotalXP     *int64   `json:"total_xp"`
-	Streak      *int     `json:"streak"`
-	Featured    []string `json:"featured_badges"`
+	DisplayName  string                 `json:"display_name"`
+	Username     string                 `json:"username"`
+	AvatarURL    *string                `json:"avatar_url"`
+	TotalXP      *int64                 `json:"total_xp"`
+	AccountLevel *activity.AccountLevel `json:"account_level,omitempty"`
+	Streak       *int                   `json:"streak"`
+	Featured     []string               `json:"featured_badges"`
 }
 
 type socialRepository struct{ q db.Querier }
@@ -58,5 +60,6 @@ func (r socialRepository) publicProfile(ctx context.Context, username string) (p
         LEFT JOIN achievement_showcases a ON a.user_id=u.id
         WHERE p.username=$1 AND p.is_public
     `, username).Scan(&profile.DisplayName, &profile.Username, &profile.AvatarURL, &profile.TotalXP, &profile.Streak, &profile.Featured)
+	profile.AccountLevel = activity.VisibleLevel(profile.TotalXP)
 	return profile, err
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"nihon-no-hikari-api/internal/learningaccess"
 	"strings"
 
 	"nihon-no-hikari-api/pkg/ai"
@@ -105,6 +106,11 @@ func (h *Handler) list(c fiber.Ctx, admin bool) error {
 	if err != nil {
 		return respondError(c, err)
 	}
+	if p := learningaccess.From(c.Context()); !admin && p != nil {
+		for i := range topics {
+			topics[i].VocabularyCount = p.Count(topics[i].ID)
+		}
+	}
 	return c.JSON(TopicsResponse{Success: true, Data: topics, Meta: &meta})
 }
 func (h *Handler) detail(c fiber.Ctx, admin bool) error {
@@ -116,6 +122,13 @@ func (h *Handler) detail(c fiber.Ctx, admin bool) error {
 	topic, err := h.service.Detail(c.Context(), id, admin)
 	if err != nil {
 		return respondError(c, err)
+	}
+	if !admin && learningaccess.From(c.Context()) != nil {
+		topic.Vocabulary = learningaccess.Filter(c.Context(), topic.Vocabulary, "vocabulary", func(v Vocabulary) uuid.UUID { return v.ID })
+		topic.VocabularyCount = len(topic.Vocabulary)
+		if len(topic.Vocabulary) == 0 {
+			return learningaccess.Locked(c)
+		}
 	}
 	return c.JSON(TopicResponse{Success: true, Data: topic})
 }

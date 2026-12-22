@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"nihon-no-hikari-api/internal/learningaccess"
+	"slices"
 	"strings"
 
 	"nihon-no-hikari-api/pkg/ai"
@@ -140,6 +142,12 @@ func (h *Handler) studentListTopics(c fiber.Ctx) error {
 	if err != nil {
 		return respondError(c, err)
 	}
+	if p := learningaccess.From(c.Context()); p != nil {
+		for i := range topics {
+			topics[i].PointCount = p.Count(topics[i].ID)
+		}
+		topics = slices.DeleteFunc(topics, func(t TopicSummary) bool { return t.PointCount == 0 })
+	}
 	return c.JSON(TopicsResponse{Success: true, Data: topics})
 }
 
@@ -166,6 +174,11 @@ func (h *Handler) studentGetTopic(c fiber.Ctx) error {
 	if err != nil {
 		return respondError(c, err)
 	}
+	detail.Points = learningaccess.Filter(c.Context(), detail.Points, "grammar", func(p PointSummary) uuid.UUID { return p.ID })
+	if len(detail.Points) == 0 && learningaccess.From(c.Context()) != nil {
+		return learningaccess.Locked(c)
+	}
+	detail.PointCount = len(detail.Points)
 	return c.JSON(TopicDetailResponse{Success: true, Data: detail})
 }
 
@@ -225,10 +238,14 @@ func (h *Handler) studentGetPoint(c fiber.Ctx) error {
 	if err != nil {
 		return respondError(c, err)
 	}
+	if !learningaccess.From(c.Context()).Allows("grammar", id) {
+		return learningaccess.Locked(c)
+	}
 	detail, err := h.service.GetStudentPoint(c.Context(), userID, id)
 	if err != nil {
 		return respondError(c, err)
 	}
+	detail.RelatedPoints = learningaccess.Filter(c.Context(), detail.RelatedPoints, "grammar", func(p RelatedPointSummary) uuid.UUID { return p.ID })
 	return c.JSON(PointDetailResponse{Success: true, Data: detail})
 }
 
@@ -245,6 +262,9 @@ func (h *Handler) studentCheckStar(c fiber.Ctx) error {
 	req, err := decodeStrictJSON[StarCheckRequest](c)
 	if err != nil {
 		return respondError(c, err)
+	}
+	if !learningaccess.From(c.Context()).Allows("grammar", pointID) {
+		return learningaccess.Locked(c)
 	}
 	data, err := h.service.CheckStar(c.Context(), userID, pointID, req)
 	if err != nil {

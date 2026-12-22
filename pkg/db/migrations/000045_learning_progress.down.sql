@@ -1,0 +1,5 @@
+DROP TRIGGER learning_item_completed ON learning_activity_logs;
+DROP INDEX lesson_item_progress_source;
+DROP FUNCTION record_learning_item(),learning_grants(uuid),preserve_learning_access(timestamptz);
+DROP VIEW learning_legacy_evidence;
+DROP TABLE user_learning_legacy_access,user_lesson_activity_item_progress,user_lesson_activity_progress;

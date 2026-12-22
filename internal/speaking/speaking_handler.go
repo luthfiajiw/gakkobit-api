@@ -2,6 +2,7 @@ package speaking
 
 import (
 	"errors"
+	"nihon-no-hikari-api/internal/learningaccess"
 
 	"nihon-no-hikari-api/pkg/middleware"
 	"nihon-no-hikari-api/pkg/utils"
@@ -139,6 +140,9 @@ func (h *Handler) recordResult(c fiber.Ctx) error {
 	var req RecordResultRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(ErrorResponse{Success: false, Error: "format data tidak valid"})
+	}
+	if !learningaccess.From(c.Context()).Phrase(string(req.SourceType), req.ItemKey) {
+		return learningaccess.Locked(c)
 	}
 	data, err := h.service.RecordResult(c.Context(), userID, req)
 	if err != nil {

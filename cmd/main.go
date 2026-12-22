@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"nihon-no-hikari-api/internal/learningaccess"
 	"os"
 	"os/signal"
 	"sync"
@@ -230,9 +231,13 @@ func main() {
 
 	authHandler.RegisterRoutes(app)
 	courseHandler.RegisterRoutes(app)
+	course.RegisterActivities(app, pool, tx, authMiddleware)
+	srs.RegisterActivityEnrollment(app, tx, authMiddleware)
+	course.RegisterPath(app, courseService, pool, tx, authMiddleware)
 	questionHandler.RegisterRoutes(app)
 	userHandler.RegisterRoutes(app)
 	speechHandler.RegisterRoutes(app)
+	learningaccess.Register(app, authMiddleware, pool)
 	kotobaHandler.RegisterRoutes(app)
 	kanjiHandler.RegisterRoutes(app)
 	grammarHandler.RegisterRoutes(app)

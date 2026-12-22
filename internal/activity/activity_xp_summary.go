@@ -33,6 +33,7 @@ func RegisterXPSummary(app *fiber.App, service Service, q db.Querier, auth middl
 		return c.JSON(fiber.Map{"success": true, "data": fiber.Map{
 			"total_xp": total, "daily_xp": today.XPToday, "daily_xp_goal": today.DailyXPGoal,
 			"weekly_league_xp": weekly, "league_participating": participating,
+			"account_level": VisibleLevel(&total),
 		}})
 	})
 }

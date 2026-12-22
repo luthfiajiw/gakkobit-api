@@ -2,6 +2,7 @@ package activity
 
 import (
 	"errors"
+	"nihon-no-hikari-api/internal/learningaccess"
 	"strconv"
 	"strings"
 
@@ -145,6 +146,12 @@ func (h *Handler) completePractice(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: "format data tidak valid"})
 	}
 
+	if p := learningaccess.From(c.Context()); p != nil {
+		kind := map[string]string{KindGrammarPractice: "grammar", KindReadingComplete: "reading", KindKanjiPractice: "kanji"}[req.Kind]
+		if !p.Allows(kind, req.ItemID) {
+			return learningaccess.Locked(c)
+		}
+	}
 	data, err := h.service.CompletePractice(c.Context(), userID, req)
 	if err != nil {
 		switch {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"nihon-no-hikari-api/internal/learningaccess"
 	"time"
 
 	"nihon-no-hikari-api/pkg/db"
@@ -83,6 +84,9 @@ func (r *dbRepository) GetTopicInfo(ctx context.Context, topicID uuid.UUID) (Top
 }
 
 func (r *dbRepository) EnrollTopic(ctx context.Context, userID, topicID uuid.UUID) error {
+	if p := learningaccess.From(ctx); p != nil && p.Count(topicID) == 0 {
+		return ErrLevelAccessRequired
+	}
 	if _, err := r.q.Exec(ctx, `
 		INSERT INTO srs_enrollments (user_id, source_type, source_id)
 		VALUES ($1, 'kotoba_topic', $2)
@@ -96,12 +100,17 @@ func (r *dbRepository) EnrollTopic(ctx context.Context, userID, topicID uuid.UUI
 		SELECT $1, 'vocabulary', v.id, 'kotoba_topic', $2
 		FROM kotoba_vocabularies v
 		WHERE v.topic_id = $2
+		  AND ($3::uuid[] IS NULL OR v.id=ANY($3::uuid[]))
 		ON CONFLICT (user_id, item_type, item_id) DO NOTHING
-	`, userID, topicID)
+	`, userID, topicID, learningaccess.From(ctx).IDs("vocabulary"))
 	return err
 }
 
 func (r *dbRepository) EnrollKanjiSet(ctx context.Context, userID, setID uuid.UUID, kanjiIDs []uuid.UUID) error {
+	kanjiIDs = learningaccess.Filter(ctx, kanjiIDs, "kanji", func(id uuid.UUID) uuid.UUID { return id })
+	if len(kanjiIDs) == 0 && learningaccess.From(ctx) != nil {
+		return ErrLevelAccessRequired
+	}
 	if _, err := r.q.Exec(ctx, `
 		INSERT INTO srs_enrollments (user_id, source_type, source_id)
 		VALUES ($1, 'kanji_set', $2)
@@ -167,7 +176,8 @@ func (r *dbRepository) GetKanjiSetStatus(ctx context.Context, userID, setID uuid
 		  AND c.item_type = 'kanji'
 		  AND c.source_type = 'kanji_set'
 		  AND c.source_id = $2
-	`, userID, setID, dayEndUTC, MasteryStabilityDays).Scan(
+		  AND ($5::uuid[] IS NULL OR c.item_id=ANY($5::uuid[]))
+	`, userID, setID, dayEndUTC, MasteryStabilityDays, learningaccess.From(ctx).IDs("kanji")).Scan(
 		&status.TotalCards,
 		&status.NewCards,
 		&status.LearningCards,
@@ -183,6 +193,10 @@ func (r *dbRepository) GetKanjiSetStatus(ctx context.Context, userID, setID uuid
 }
 
 func (r *dbRepository) EnrollGrammarTopic(ctx context.Context, userID, topicID uuid.UUID, pointIDs []uuid.UUID) error {
+	pointIDs = learningaccess.Filter(ctx, pointIDs, "grammar", func(id uuid.UUID) uuid.UUID { return id })
+	if len(pointIDs) == 0 && learningaccess.From(ctx) != nil {
+		return ErrLevelAccessRequired
+	}
 	if _, err := r.q.Exec(ctx, `
 		INSERT INTO srs_enrollments (user_id, source_type, source_id)
 		VALUES ($1, 'grammar_topic', $2)
@@ -252,7 +266,8 @@ func (r *dbRepository) GetGrammarTopicStatus(ctx context.Context, userID, topicI
 		  AND c.item_type = 'grammar'
 		  AND c.source_type = 'grammar_topic'
 		  AND c.source_id = $2
-	`, userID, topicID, dayEndUTC, MasteryStabilityDays).Scan(
+		  AND ($5::uuid[] IS NULL OR c.item_id=ANY($5::uuid[]))
+	`, userID, topicID, dayEndUTC, MasteryStabilityDays, learningaccess.From(ctx).IDs("grammar")).Scan(
 		&status.TotalCards,
 		&status.NewCards,
 		&status.LearningCards,
@@ -313,7 +328,8 @@ func (r *dbRepository) GetTopicStatus(ctx context.Context, userID, topicID uuid.
 		  AND c.item_type = 'vocabulary'
 		  AND c.source_type = 'kotoba_topic'
 		  AND c.source_id = $2
-	`, userID, topicID, dayEndUTC, MasteryStabilityDays).Scan(
+		  AND ($5::uuid[] IS NULL OR c.item_id=ANY($5::uuid[]))
+	`, userID, topicID, dayEndUTC, MasteryStabilityDays, learningaccess.From(ctx).IDs("vocabulary")).Scan(
 		&status.TotalCards,
 		&status.NewCards,
 		&status.LearningCards,
@@ -326,6 +342,13 @@ func (r *dbRepository) GetTopicStatus(ctx context.Context, userID, topicID uuid.
 	}
 
 	return status, nil
+}
+
+func accessibleCards(ctx context.Context) string {
+	if learningaccess.From(ctx) == nil {
+		return ""
+	}
+	return ` AND (c.item_type::text,c.item_id) IN (SELECT source_type,source_id FROM learning_grants($1) WHERE item_key='') `
 }
 
 func (r *dbRepository) GetSummary(ctx context.Context, userID uuid.UUID, dayStartUTC, dayEndUTC time.Time, dailyNewLimit int) (Summary, error) {
@@ -343,7 +366,8 @@ func (r *dbRepository) GetSummary(ctx context.Context, userID uuid.UUID, dayStar
 				OR (c.item_type = 'kanji' AND k.is_published AND COALESCE(kl.is_active, false))
 				OR (c.item_type = 'grammar' AND gp.is_published AND gt.is_published AND COALESCE(gl.is_active, false))
 			) AND c.introduced_at IS NULL)::int AS unintroduced_count,
-			COUNT(*) FILTER (WHERE c.introduced_at >= $2 AND c.introduced_at < $3)::int AS new_introduced_today,
+			(SELECT count(*)::int FROM srs_cards introduced WHERE introduced.user_id=$1
+				AND introduced.introduced_at >= $2 AND introduced.introduced_at < $3) AS new_introduced_today,
 			COUNT(*) FILTER (WHERE (
 				(c.item_type = 'vocabulary' AND t.is_active AND t.is_visible AND COALESCE(vl.is_active, false))
 				OR (c.item_type = 'kanji' AND k.is_published AND COALESCE(kl.is_active, false))
@@ -358,7 +382,7 @@ func (r *dbRepository) GetSummary(ctx context.Context, userID uuid.UUID, dayStar
 		LEFT JOIN grammar_topics gt ON gt.id = gp.topic_id
 		LEFT JOIN levels gl ON gl.id = gp.level_id
 		WHERE c.user_id = $1
-	`, userID, dayStartUTC, dayEndUTC).Scan(&dueCount, &unintroducedCount, &newIntroducedToday, &totalCards)
+	`+accessibleCards(ctx), userID, dayStartUTC, dayEndUTC).Scan(&dueCount, &unintroducedCount, &newIntroducedToday, &totalCards)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -588,6 +612,7 @@ func (r *dbRepository) loadKanjiCardExamples(ctx context.Context, kanjiID uuid.U
 		  AND t.is_visible = true
 		  AND l.is_active = true
 		  AND POSITION($1 IN v.kanji) > 0
+		  AND ($4::uuid[] IS NULL OR v.id=ANY($4::uuid[]))
 		ORDER BY
 			CASE WHEN $2::uuid IS NOT NULL AND t.level_id = $2 THEN 0 ELSE 1 END ASC,
 			l.order_index ASC,
@@ -595,7 +620,7 @@ func (r *dbRepository) loadKanjiCardExamples(ctx context.Context, kanjiID uuid.U
 			v.order_index ASC,
 			v.id ASC
 		LIMIT $3
-	`, character, levelID, limit)
+	`, character, levelID, limit, learningaccess.From(ctx).IDs("vocabulary"))
 	if err != nil {
 		return nil, err
 	}
@@ -703,7 +728,7 @@ func (r *dbRepository) GetSessionCards(ctx context.Context, userID uuid.UUID, da
 	if dueLimit > 0 {
 		rows, err := r.q.Query(ctx, sessionCardSelect+`
 			WHERE c.user_id = $1
-			`+activeCardFilter+`
+			`+activeCardFilter+accessibleCards(ctx)+`
 			  AND c.introduced_at IS NOT NULL
 			  AND c.due_at < $2
 			ORDER BY c.due_at ASC, c.item_type ASC, c.item_id ASC
@@ -730,7 +755,7 @@ func (r *dbRepository) GetSessionCards(ctx context.Context, userID uuid.UUID, da
 	if newLimit > 0 {
 		rows, err := r.q.Query(ctx, sessionCardSelect+`
 			WHERE c.user_id = $1
-			`+activeCardFilter+`
+			`+activeCardFilter+accessibleCards(ctx)+`
 			  AND c.introduced_at IS NULL
 			ORDER BY c.added_at ASC, COALESCE(t.order_index, k.order_index, gt.order_index, 0) ASC, COALESCE(v.order_index, gp.order_index, 0) ASC, c.item_type ASC, c.item_id ASC
 			LIMIT $2
@@ -972,6 +997,7 @@ func (r *dbRepository) GetMasteryByLevel(ctx context.Context, userID uuid.UUID) 
 		JOIN jlpt j ON j.code = l.code
 		LEFT JOIN kotoba_topics t ON t.level_id = l.id AND t.is_active AND t.is_visible
 		LEFT JOIN kotoba_vocabularies v ON v.topic_id = t.id
+			AND ($3::uuid[] IS NULL OR v.id=ANY($3::uuid[]))
 		LEFT JOIN srs_cards c
 			ON c.item_type = 'vocabulary'
 		   AND c.item_id = v.id
@@ -979,7 +1005,7 @@ func (r *dbRepository) GetMasteryByLevel(ctx context.Context, userID uuid.UUID) 
 		WHERE l.is_active = true
 		GROUP BY j.code, j.ord
 		ORDER BY j.ord ASC
-	`, userID, MasteryStabilityDays)
+	`, userID, MasteryStabilityDays, learningaccess.From(ctx).IDs("vocabulary"))
 	if err != nil {
 		return nil, err
 	}

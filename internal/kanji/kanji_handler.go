@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"nihon-no-hikari-api/internal/learningaccess"
 	"strconv"
 	"strings"
 
@@ -150,7 +151,18 @@ func (h *Handler) studentSets(c fiber.Ctx) error {
 	if err != nil {
 		return respondError(c, err)
 	}
-	return c.JSON(KanjiSetsResponse{Success: true, Data: sets})
+	if learningaccess.From(c.Context()) == nil {
+		return c.JSON(KanjiSetsResponse{Success: true, Data: sets})
+	}
+	visible := sets[:0]
+	for _, set := range sets {
+		set.KanjiPreview = learningaccess.Filter(c.Context(), set.KanjiPreview, "kanji", func(k KanjiSetPreviewItem) uuid.UUID { return k.ID })
+		set.KanjiCount = len(set.KanjiPreview)
+		if set.KanjiCount > 0 {
+			visible = append(visible, set)
+		}
+	}
+	return c.JSON(KanjiSetsResponse{Success: true, Data: visible})
 }
 
 // studentDetail godoc
@@ -173,10 +185,14 @@ func (h *Handler) studentDetail(c fiber.Ctx) error {
 	if err != nil {
 		return respondError(c, err)
 	}
+	if !learningaccess.From(c.Context()).Allows("kanji", id) {
+		return learningaccess.Locked(c)
+	}
 	detail, err := h.service.GetStudentDetail(c.Context(), userID, id)
 	if err != nil {
 		return respondError(c, err)
 	}
+	detail.KotobaExamples = learningaccess.Filter(c.Context(), detail.KotobaExamples, "vocabulary", func(k KotobaExample) uuid.UUID { return k.VocabularyID })
 	return c.JSON(KanjiDetailResponse{Success: true, Data: detail})
 }
 

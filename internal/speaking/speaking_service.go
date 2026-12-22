@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"nihon-no-hikari-api/internal/learningaccess"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -497,6 +499,9 @@ func (s *service) ListShadowingDeck(ctx context.Context, userID uuid.UUID, f Sha
 		}
 	}
 
+	if p := learningaccess.From(ctx); p != nil {
+		items = slices.DeleteFunc(items, func(i ShadowingItem) bool { return !p.Phrase(string(i.SourceType), i.ItemKey) })
+	}
 	// Attach user best scores and sort deterministically by level -> source (preserving DB order within each bucket).
 	for i := range items {
 		if score, ok := bestScores[scoreMapKey(items[i].SourceType, items[i].ItemKey)]; ok {

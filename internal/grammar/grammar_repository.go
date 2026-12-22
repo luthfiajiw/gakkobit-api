@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"nihon-no-hikari-api/internal/learningaccess"
 	"time"
 
 	"nihon-no-hikari-api/pkg/db"
@@ -321,6 +322,7 @@ func (r *dbRepository) ListStudentPointsPaginated(ctx context.Context, f PointFi
 		JOIN grammar_topics gt ON gt.id = gp.topic_id
 		JOIN levels l ON l.id = gp.level_id
 		WHERE gp.is_published = true
+		  AND ($4::uuid[] IS NULL OR gp.id=ANY($4::uuid[]))
 		  AND gt.is_published = true
 		  AND l.is_active = true
 		  AND ($1 = '' OR l.code = $1)
@@ -347,9 +349,9 @@ func (r *dbRepository) ListStudentPointsPaginated(ctx context.Context, f PointFi
 		err  error
 	)
 	if f.Pagination.Paginated {
-		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy+` LIMIT $4 OFFSET $5`, f.Level, f.TopicID, f.Search, f.Pagination.Limit, f.Pagination.Offset())
+		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy+` LIMIT $5 OFFSET $6`, f.Level, f.TopicID, f.Search, learningaccess.From(ctx).IDs("grammar"), f.Pagination.Limit, f.Pagination.Offset())
 	} else {
-		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy, f.Level, f.TopicID, f.Search)
+		rows, err = r.q.Query(ctx, selectCols+fromWhere+orderBy, f.Level, f.TopicID, f.Search, learningaccess.From(ctx).IDs("grammar"))
 	}
 	if err != nil {
 		return nil, 0, err

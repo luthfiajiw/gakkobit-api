@@ -46,7 +46,9 @@ func TestSRSDatabaseEndToEnd(t *testing.T) {
 
 	tx := db.NewTx(pool)
 	actSvc := activity.NewService(tx, activity.NewRepository(pool))
-	now := time.Date(2026, 5, 10, 10, 0, 0, 0, time.UTC)
+	// Activity.GetToday reads the current logical day, including for duplicate reviews.
+	_, dayStart, _ := activity.LocalDay(time.Now(), activity.DefaultTimezone)
+	now := dayStart.Add(12 * time.Hour)
 	srsSvc := &service{
 		tx:          tx,
 		repo:        NewRepository(pool),
