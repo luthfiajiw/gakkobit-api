@@ -78,14 +78,7 @@ func (h *Handler) generateQuestions() fiber.Handler {
 		if err := r.validate(); err != nil {
 			return questionAIResult{}, ai.Meta{}, err
 		}
-		prompt := ai.Prompt{
-			Name: "question_set_v1", MaxOutputTokens: 7000,
-			Instructions: "Buat count soal reading pilihan ganda. Gunakan stimulus teks Jepang yang tidak kosong; bila source_type text, gunakan materi itu sebagai sumber fakta. Isi option_count opsi yang unik dengan tepat satu jawaban benar, correct_index berbasis nol. Gunakan bahasa instruction_language hanya untuk instruksi soal. Isi explanation dalam bahasa Indonesia jika include_explanation, atau string kosong. Jangan ulangi pasangan prompt dan stimulus di exclude (dipisah baris baru).",
-			Schema: ai.Object(map[string]ai.Schema{"questions": ai.Array(ai.Object(map[string]ai.Schema{
-				"prompt_text": ai.String(), "stimulus_text": ai.String(), "options": ai.Array(ai.String()),
-				"correct_index": ai.Integer(), "explanation": ai.String(),
-			}))}),
-		}
+		prompt := AgentPrompt()
 		operation := "generate"
 		if r.Count == 1 && len(r.Exclude) > 0 {
 			operation = "regenerate"
@@ -93,6 +86,18 @@ func (h *Handler) generateQuestions() fiber.Handler {
 		result, meta, err := ai.Generate(ctx, h.generator, user, "question", operation, r, prompt, r.Count, r.validateQuestions)
 		return questionAIResult{Questions: result.Validated}, meta, err
 	})
+}
+
+// AgentPrompt describes the raw Question Set candidate accepted from a model.
+func AgentPrompt() ai.Prompt {
+	return ai.Prompt{
+		Name: "question_set_v1", MaxOutputTokens: 7000,
+		Instructions: "Buat count soal reading pilihan ganda. Gunakan stimulus teks Jepang yang tidak kosong; bila source_type text, gunakan materi itu sebagai sumber fakta. Isi option_count opsi yang unik dengan tepat satu jawaban benar, correct_index berbasis nol. Gunakan bahasa instruction_language hanya untuk instruksi soal. Isi explanation dalam bahasa Indonesia jika include_explanation, atau string kosong. Jangan ulangi pasangan prompt dan stimulus di exclude (dipisah baris baru).",
+		Schema: ai.Object(map[string]ai.Schema{"questions": ai.Array(ai.Object(map[string]ai.Schema{
+			"prompt_text": ai.String(), "stimulus_text": ai.String(), "options": ai.Array(ai.String()),
+			"correct_index": ai.Integer(), "explanation": ai.String(),
+		}))}),
+	}
 }
 
 func (r questionAIRequest) validateQuestions(out *questionAIOutput) (int, int) {

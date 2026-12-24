@@ -1,6 +1,8 @@
 # Generasi materi admin dengan AI
 
 Question Sets (pilihan ganda), Kotoba, Dokkai, Bunpou, Choukai, Kanji, serta bank JLPT (Mock dan Placement) mempunyai alur AI di editor. Hasil adalah kandidat: admin memilih dan dapat mengedit hasil sebelum menyimpan dengan API editor. Ruang Kerja AI di `/admin/ai` menyediakan generasi lintas modul, antrean massal, tinjauan dokumen, dan ringkasan penggunaan. Kursus dan Materi berada di luar fase ini.
+ 
+Untuk membuat dan meninjau draf lewat agen lokal tanpa provider AI Gakkobit, lihat [panduan MCP](gakkobit-mcp.md).
 
 ## Konfigurasi
 

@@ -42,26 +42,38 @@ type grammarAIResult struct {
 // @Router /admin/grammar/ai/generate [post]
 func (h *Handler) generateGrammar() fiber.Handler {
 	return ai.Handler(h.generator, "grammar", func(ctx context.Context, user uuid.UUID, r grammarAIRequest) (grammarAIResult, ai.Meta, error) {
-		r.Pattern = strings.TrimSpace(r.Pattern)
-		if !ai.ValidLevel(r.Level) || r.Pattern == "" || utf8.RuneCountInString(r.Pattern) > 160 ||
-			(r.Mode != "full" && r.Mode != "examples") || r.Count < 1 || r.Count > 8 ||
-			utf8.RuneCountInString(r.Source) > 8000 || len(r.Exclude) > 100 {
-			return grammarAIResult{}, ai.Meta{}, errors.New("isi pola, level JLPT, mode, dan jumlah contoh 1–8")
+		if err := r.validate(); err != nil {
+			return grammarAIResult{}, ai.Meta{}, err
 		}
-		prompt := ai.Prompt{
-			Name: "bunpou_v1", MaxOutputTokens: 5500,
-			Instructions: "Buat contoh kalimat Jepang yang benar-benar memakai pola pattern, dengan arti Indonesia dan kutipan highlight_text persis dari kalimat. tokens berisi potongan susun kalimat dalam urutan benar, minimal 4 potongan termasuk tanda baca bila perlu; gabungkan kembali menjadi kalimat utuh. distractors tidak boleh sama dengan token. Jangan masukkan koma ASCII, pipa, atau baris baru ke dalam potongan. Gabungan text dari furigana harus sama persis dengan japanese; isi reading kosong untuk kana. Jangan ulangi kalimat di exclude. Mode full: isi arti singkat, rumus, penjelasan dan catatan dalam teks polos. Mode examples: kosongkan metadata tersebut. Gunakan source jika diberikan.",
-			Schema: ai.Object(map[string]ai.Schema{
-				"meaning_short": ai.String(), "formula": ai.Array(ai.String()), "explanation_html": ai.String(), "notes_html": ai.String(),
-				"examples": ai.Array(ai.Object(map[string]ai.Schema{
-					"japanese": ai.String(), "indonesian": ai.String(), "highlight_text": ai.String(),
-					"tokens": ai.Array(ai.String()), "distractors": ai.Array(ai.String()),
-					"furigana": ai.Array(ai.Object(map[string]ai.Schema{"text": ai.String(), "reading": ai.String()})),
-				})),
-			}),
-		}
+		prompt := AgentPrompt()
 		return ai.Generate(ctx, h.generator, user, "grammar", r.Mode, r, prompt, r.Count, r.validateOutput)
 	})
+}
+
+func (r *grammarAIRequest) validate() error {
+	r.Pattern = strings.TrimSpace(r.Pattern)
+	if !ai.ValidLevel(r.Level) || r.Pattern == "" || utf8.RuneCountInString(r.Pattern) > 160 ||
+		(r.Mode != "full" && r.Mode != "examples") || r.Count < 1 || r.Count > 8 ||
+		utf8.RuneCountInString(r.Source) > 8000 || len(r.Exclude) > 100 {
+		return errors.New("isi pola, level JLPT, mode, dan jumlah contoh 1–8")
+	}
+	return nil
+}
+
+// AgentPrompt describes the raw Bunpou candidate accepted from a model.
+func AgentPrompt() ai.Prompt {
+	return ai.Prompt{
+		Name: "bunpou_v1", MaxOutputTokens: 5500,
+		Instructions: "Buat contoh kalimat Jepang yang benar-benar memakai pola pattern, dengan arti Indonesia dan kutipan highlight_text persis dari kalimat. tokens berisi potongan susun kalimat dalam urutan benar, minimal 4 potongan termasuk tanda baca bila perlu; gabungkan kembali menjadi kalimat utuh. distractors tidak boleh sama dengan token. Jangan masukkan koma ASCII, pipa, atau baris baru ke dalam potongan. Gabungan text dari furigana harus sama persis dengan japanese; isi reading kosong untuk kana. Jangan ulangi kalimat di exclude. Mode full: isi arti singkat, rumus, penjelasan dan catatan dalam teks polos. Mode examples: kosongkan metadata tersebut. Gunakan source jika diberikan.",
+		Schema: ai.Object(map[string]ai.Schema{
+			"meaning_short": ai.String(), "formula": ai.Array(ai.String()), "explanation_html": ai.String(), "notes_html": ai.String(),
+			"examples": ai.Array(ai.Object(map[string]ai.Schema{
+				"japanese": ai.String(), "indonesian": ai.String(), "highlight_text": ai.String(),
+				"tokens": ai.Array(ai.String()), "distractors": ai.Array(ai.String()),
+				"furigana": ai.Array(ai.Object(map[string]ai.Schema{"text": ai.String(), "reading": ai.String()})),
+			})),
+		}),
+	}
 }
 
 func (r grammarAIRequest) validateOutput(out *grammarAIResult) (int, int) {

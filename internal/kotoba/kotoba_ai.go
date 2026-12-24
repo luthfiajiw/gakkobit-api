@@ -79,21 +79,26 @@ func (h *Handler) generateVocabulary() fiber.Handler {
 		if err := r.validate(); err != nil {
 			return kotobaAIOutput{}, ai.Meta{}, err
 		}
-		wordType := ai.String()
-		wordType["enum"] = VocabularyTypes
-		prompt := ai.Prompt{
-			Name: "kotoba_v1", MaxOutputTokens: 16000,
-			Instructions: "Buat count entri kosakata. Gunakan source sebagai referensi jika diberikan. kanji adalah ejaan Jepang: bila tidak punya kanji tulis ejaan kana aslinya. hiragana adalah bacaan hiragana, romaji mengikuti bacaan. Pisahkan segmen furigana, gabungan text harus sama persis dengan kanji; gunakan reading kosong untuk kana. Buat contoh kalimat alami memakai kata atau konjugasinya dan terjemahkan. Jika mode from_list, pertahankan persis ejaan dari words dan jangan tambah kata lain. Patuhi daftar jenis bila diberikan. Jangan ulangi entri di exclude (ejaan dan bacaan dipisah baris baru). Isi title dan description (maksimal 200 karakter) hanya dalam mode generate_topic, jika tidak isi keduanya dengan string kosong.",
-			Schema: ai.Object(map[string]ai.Schema{
-				"title": ai.String(), "description": ai.String(), "vocabulary": ai.Array(ai.Object(map[string]ai.Schema{
-					"kanji": ai.String(), "hiragana": ai.String(), "romaji": ai.String(), "translation": ai.String(), "type": wordType,
-					"furigana": ai.Array(ai.Object(map[string]ai.Schema{"text": ai.String(), "reading": ai.String()})),
-					"example":  ai.Object(map[string]ai.Schema{"japanese": ai.String(), "indonesian": ai.String()}),
-				})),
-			}),
-		}
+		prompt := AgentPrompt()
 		return ai.Generate(ctx, h.generator, user, "kotoba", r.Mode, r, prompt, r.Count, r.validateVocabulary)
 	})
+}
+
+// AgentPrompt describes the raw Kotoba candidate accepted from a model.
+func AgentPrompt() ai.Prompt {
+	wordType := ai.String()
+	wordType["enum"] = VocabularyTypes
+	return ai.Prompt{
+		Name: "kotoba_v1", MaxOutputTokens: 16000,
+		Instructions: "Buat count entri kosakata. Gunakan source sebagai referensi jika diberikan. kanji adalah ejaan Jepang: bila tidak punya kanji tulis ejaan kana aslinya. hiragana adalah bacaan hiragana, romaji mengikuti bacaan. Pisahkan segmen furigana, gabungan text harus sama persis dengan kanji; gunakan reading kosong untuk kana. Buat contoh kalimat alami memakai kata atau konjugasinya dan terjemahkan. Jika mode from_list, pertahankan persis ejaan dari words dan jangan tambah kata lain. Patuhi daftar jenis bila diberikan. Jangan ulangi entri di exclude (ejaan dan bacaan dipisah baris baru). Isi title dan description (maksimal 200 karakter) hanya dalam mode generate_topic, jika tidak isi keduanya dengan string kosong.",
+		Schema: ai.Object(map[string]ai.Schema{
+			"title": ai.String(), "description": ai.String(), "vocabulary": ai.Array(ai.Object(map[string]ai.Schema{
+				"kanji": ai.String(), "hiragana": ai.String(), "romaji": ai.String(), "translation": ai.String(), "type": wordType,
+				"furigana": ai.Array(ai.Object(map[string]ai.Schema{"text": ai.String(), "reading": ai.String()})),
+				"example":  ai.Object(map[string]ai.Schema{"japanese": ai.String(), "indonesian": ai.String()}),
+			})),
+		}),
+	}
 }
 
 func (r kotobaAIRequest) validateVocabulary(out *kotobaAIOutput) (int, int) {

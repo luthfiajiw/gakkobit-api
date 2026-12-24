@@ -94,28 +94,40 @@ func AssignAIScript(script []AITextTurn, voices []string) ([]ScriptTurn, bool) {
 // @Router /admin/listening/ai/generate [post]
 func (h *Handler) generateListening() fiber.Handler {
 	return ai.Handler(h.generator, "listening", func(ctx context.Context, user uuid.UUID, r listeningAIRequest) (listeningAIResult, ai.Meta, error) {
-		r.Topic = strings.TrimSpace(r.Topic)
-		if !ai.ValidLevel(r.Level) || !r.ItemType.Valid() || r.Topic == "" || utf8.RuneCountInString(r.Topic) > 160 ||
-			r.Count < 1 || r.Count > 8 || r.TurnCount < 1 || r.TurnCount > 16 ||
-			len(r.Voices) < 1 || len(r.Voices) > 4 || !ai.Distinct(r.Voices) ||
-			slices.ContainsFunc(r.Voices, func(voice string) bool { return !IsValidVoice(voice) }) ||
-			utf8.RuneCountInString(r.Source) > 8000 || len(r.Exclude) > 100 {
-			return listeningAIResult{}, ai.Meta{}, errors.New("isi level, tipe, situasi, 1–8 soal, 1–16 giliran, dan 1–4 suara Azure berbeda")
+		if err := r.validate(); err != nil {
+			return listeningAIResult{}, ai.Meta{}, err
 		}
-		prompt := ai.Prompt{
-			Name: "choukai_v1", MaxOutputTokens: 11000,
-			Instructions: "Buat judul, deskripsi, dan count soal sesuai item_type. Kadai: tindakan apa yang harus dilakukan; point: detail penting; gaiyou: ide utama; hatsuwa: ungkapan sesuai situasi lisan yang dijelaskan dalam prompt tanpa gambar; sokuji: respons cepat yang tepat; tougou: simpulkan beberapa informasi. Setiap soal punya naskah Jepang dengan turn_count giliran, maksimal sebanyak daftar voices pembicara, nama pembicara harus konsisten. Gunakan jeda 0–5000 ms. Pertanyaan ditampilkan before/after/both. Buat 4 opsi unik (3 untuk sokuji) dengan correct_index berbasis nol serta pembahasan bahasa Indonesia. Gunakan source jika diberikan dan hindari pertanyaan di exclude.",
-			Schema: ai.Object(map[string]ai.Schema{
-				"title": ai.String(), "description": ai.String(),
-				"items": ai.Array(ai.Object(map[string]ai.Schema{
-					"prompt_text": ai.String(), "question_position": ai.String(), "script": ai.Array(AITextTurnSchema()),
-					"options": ai.Array(ai.String()), "correct_index": ai.Integer(), "explanation": ai.String(),
-				})),
-			}),
-		}
+		prompt := AgentPrompt()
 		out, meta, err := ai.Generate(ctx, h.generator, user, "listening", "generate", r, prompt, r.Count, r.validateOutput)
 		return listeningAIResult{Title: out.Title, Description: out.Description, Items: out.Valid}, meta, err
 	})
+}
+
+func (r *listeningAIRequest) validate() error {
+	r.Topic = strings.TrimSpace(r.Topic)
+	if !ai.ValidLevel(r.Level) || !r.ItemType.Valid() || r.Topic == "" || utf8.RuneCountInString(r.Topic) > 160 ||
+		r.Count < 1 || r.Count > 8 || r.TurnCount < 1 || r.TurnCount > 16 ||
+		len(r.Voices) < 1 || len(r.Voices) > 4 || !ai.Distinct(r.Voices) ||
+		slices.ContainsFunc(r.Voices, func(voice string) bool { return !IsValidVoice(voice) }) ||
+		utf8.RuneCountInString(r.Source) > 8000 || len(r.Exclude) > 100 {
+		return errors.New("isi level, tipe, situasi, 1–8 soal, 1–16 giliran, dan 1–4 suara Azure berbeda")
+	}
+	return nil
+}
+
+// AgentPrompt describes the raw Choukai candidate accepted from a model.
+func AgentPrompt() ai.Prompt {
+	return ai.Prompt{
+		Name: "choukai_v1", MaxOutputTokens: 11000,
+		Instructions: "Buat judul, deskripsi, dan count soal sesuai item_type. Kadai: tindakan apa yang harus dilakukan; point: detail penting; gaiyou: ide utama; hatsuwa: ungkapan sesuai situasi lisan yang dijelaskan dalam prompt tanpa gambar; sokuji: respons cepat yang tepat; tougou: simpulkan beberapa informasi. Setiap soal punya naskah Jepang dengan turn_count giliran, maksimal sebanyak daftar voices pembicara, nama pembicara harus konsisten. Gunakan jeda 0–5000 ms. Pertanyaan ditampilkan before/after/both. Buat 4 opsi unik (3 untuk sokuji) dengan correct_index berbasis nol serta pembahasan bahasa Indonesia. Gunakan source jika diberikan dan hindari pertanyaan di exclude.",
+		Schema: ai.Object(map[string]ai.Schema{
+			"title": ai.String(), "description": ai.String(),
+			"items": ai.Array(ai.Object(map[string]ai.Schema{
+				"prompt_text": ai.String(), "question_position": ai.String(), "script": ai.Array(AITextTurnSchema()),
+				"options": ai.Array(ai.String()), "correct_index": ai.Integer(), "explanation": ai.String(),
+			})),
+		}),
+	}
 }
 
 func (r listeningAIRequest) validateOutput(out *listeningAIOutput) (int, int) {

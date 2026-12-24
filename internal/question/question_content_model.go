@@ -46,6 +46,8 @@ type SetInput struct {
 	ShuffleQuestions bool            `json:"shuffle_questions"`
 	OrderIndex       int16           `json:"order_index"`
 	Questions        []QuestionInput `json:"questions"`
+
+	expectedDraftRevision string
 }
 
 func (v SetInput) Validate(publish bool) error {
@@ -187,7 +189,7 @@ type TemplateFilter struct {
 }
 
 type ContentListResponse struct {
-	Success bool                  `json:"success" example:"true"`
+	Success bool `json:"success" example:"true"`
 	// Kolom resource sesuai kind, tanpa content lesson; course menyertakan module_count dan lesson_count.
 	Data []json.RawMessage     `json:"data" swaggertype:"array,object"`
 	Meta *utils.PaginationMeta `json:"meta,omitempty"`

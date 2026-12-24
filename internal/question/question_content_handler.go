@@ -2,6 +2,8 @@ package question
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -242,6 +244,16 @@ func (h *Handler) adminList(c fiber.Ctx) error {
 	return c.JSON(response)
 }
 
+const draftRevisionHeader = "X-Gakkobit-Draft-Revision"
+
+func draftRevision(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return "none"
+	}
+	hash := sha256.Sum256(raw)
+	return hex.EncodeToString(hash[:])
+}
+
 // detail godoc
 // @Summary Detail konten dan draft admin
 // @Description Memerlukan role Admin. Data berisi resource tersimpan; draft berisi perubahan yang belum diterbitkan, atau null.
@@ -250,6 +262,7 @@ func (h *Handler) adminList(c fiber.Ctx) error {
 // @Security BearerAuth
 // @Param id path string true "UUID resource" Format(uuid)
 // @Success 200 {object} ContentDetailResponse
+// @Header 200 {string} X-Gakkobit-Draft-Revision "Revisi draf tersimpan, atau none"
 // @Failure 400 {object} utils.ErrorRes
 // @Failure 401 {object} utils.ErrorRes
 // @Failure 403 {object} utils.ErrorRes
@@ -265,6 +278,7 @@ func (h *Handler) adminDetail(c fiber.Ctx) error {
 	if err != nil {
 		return serverError(c, err)
 	}
+	c.Set(draftRevisionHeader, draftRevision(response.Draft))
 	return c.JSON(response)
 }
 
@@ -304,6 +318,7 @@ func (h *Handler) adminCreate(c fiber.Ctx) error {
 // @Security BearerAuth
 // @Param id path string true "UUID resource" Format(uuid)
 // @Param request body SetInput true "Payload lengkap sesuai jenis resource"
+// @Param X-Gakkobit-Draft-Revision header string false "Revisi draf dari GET untuk pembaruan kondisional"
 // @Success 200 {object} UpdateResponse
 // @Failure 400 {object} utils.ErrorRes
 // @Failure 401 {object} utils.ErrorRes
@@ -321,6 +336,7 @@ func (h *Handler) adminUpdate(c fiber.Ctx) error {
 	if err := json.Unmarshal(c.Body(), &input); err != nil {
 		return bad(c, decodeError(err).Error())
 	}
+	input.expectedDraftRevision = c.Get(draftRevisionHeader)
 	response, err := h.service.UpdateQuestionSet(c.Context(), id, input)
 	if err != nil {
 		return serverError(c, err)

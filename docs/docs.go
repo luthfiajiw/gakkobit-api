@@ -5141,6 +5141,12 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/internal_question.ContentDetailResponse"
+                        },
+                        "headers": {
+                            "X-Gakkobit-Draft-Revision": {
+                                "type": "string",
+                                "description": "Revisi draf tersimpan, atau none"
+                            }
                         }
                     },
                     "400": {
@@ -5278,6 +5284,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/internal_question.SetInput"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "Revisi draf dari GET untuk pembaruan kondisional",
+                        "name": "X-Gakkobit-Draft-Revision",
+                        "in": "header"
                     }
                 ],
                 "responses": {

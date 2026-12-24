@@ -68,16 +68,8 @@ type questionAIResult struct {
 // @Router /admin/jlpt/questions/ai/generate [post]
 func (h *Handler) generateQuestions() fiber.Handler {
 	return ai.Handler(h.generator, "jlpt", func(ctx context.Context, user uuid.UUID, r questionAIRequest) (questionAIResult, ai.Meta, error) {
-		r.Topic = strings.TrimSpace(r.Topic)
-		isValidMondai := IsMondaiValidForLevelAndSection(r.Mondai, r.Level, r.Section)
-		if r.Level == "KANA" {
-			isValidMondai = r.Usage == UsagePlacement && r.Section == SectionMojiGoi &&
-				(r.Mondai == MondaiKanjiYomi || r.Mondai == MondaiHyouki || r.Mondai == MondaiBunmyakuKitei)
-		}
-		if !isValidMondai || !r.Usage.Valid() || !ai.ValidDifficulty(r.Difficulty) || r.Count < 1 || r.Count > 5 ||
-			utf8.RuneCountInString(r.Topic) > 160 || utf8.RuneCountInString(r.Source) > 8000 ||
-			len(r.Exclude) > 100 || (r.Topic == "" && strings.TrimSpace(r.Source) == "" && r.StimulusGroupID == nil) {
-			return questionAIResult{}, ai.Meta{}, errors.New("isi klasifikasi JLPT yang valid, materi atau topik, dan jumlah kandidat 1–5")
+		if err := r.validate(); err != nil {
+			return questionAIResult{}, ai.Meta{}, err
 		}
 		stimulus, err := h.aiStimulus(ctx, r)
 		if err != nil {
@@ -91,23 +83,43 @@ func (h *Handler) generateQuestions() fiber.Handler {
 		}{r, spec, stimulus}
 		// The model needs the text but does not need internal identifiers.
 		input.StimulusGroupID = nil
-		prompt := ai.Prompt{
-			Name: "jlpt_question_v1", MaxOutputTokens: 9500,
-			Instructions: `Buat count soal orisinal sesuai format, level, dan difficulty. Jangan salin ujian resmi. Untuk KANA, gunakan hiragana/katakana, bukan kanji. Berikan tepat format.option_count opsi unik, correct_index berbasis nol, pembahasan Indonesia, perkiraan kesulitan easy/medium/hard dan alasannya berdasarkan bahasa serta pengecoh. Hindari prompt di exclude.
-Jika shared_source terisi, gunakan sebagai stimulus tanpa menulis ulang stimulus atau script. Jika tidak, isi stimulus (teks polos) untuk Dokkai dan bunshou_bunpou. Untuk Dokkai terpadu beri teks A/B; untuk pencarian informasi beri jadwal atau pengumuman yang lengkap. Untuk moji_goi dan bunpou, gunakan stimulus bila diperlukan untuk membedakan soal. Untuk Choukai, isi script Jepang lengkap (maksimal 16 giliran, dua pembicara), jeda dalam ms 0–5000, dan jangan bocorkan isi audio dalam stimulus. Hatsuwa dapat memakai deskripsi situasi lisan tanpa gambar. Sokuji: opsi adalah respons lisan.
-Narabekae: berikan prefix, suffix, dan star_slot 0–3. Keempat opsi adalah empat potongan berbeda yang semuanya membentuk satu urutan alami; correct_index menunjuk potongan yang jatuh pada posisi ★. Untuk jenis lain slots boleh kosong dengan star_slot 0. Gunakan source sebagai referensi jika diberikan.`,
-			Schema: ai.Object(map[string]ai.Schema{
-				"questions": ai.Array(ai.Object(map[string]ai.Schema{
-					"prompt": ai.String(), "stimulus": ai.String(), "options": ai.Array(ai.String()),
-					"correct_index": ai.Integer(), "explanation": ai.String(), "difficulty": ai.String(), "difficulty_rationale": ai.String(),
-					"slots":  ai.Object(map[string]ai.Schema{"prefix": ai.String(), "suffix": ai.String(), "star_slot": ai.Integer()}),
-					"script": ai.Array(listening.AITextTurnSchema()),
-				})),
-			}),
-		}
+		prompt := AgentPrompt()
 		out, meta, err := ai.Generate(ctx, h.generator, user, "jlpt", string(r.Usage), input, prompt, r.Count, r.validateOutput)
 		return questionAIResult{Questions: out.Valid}, meta, err
 	})
+}
+
+func (r *questionAIRequest) validate() error {
+	r.Topic = strings.TrimSpace(r.Topic)
+	isValidMondai := IsMondaiValidForLevelAndSection(r.Mondai, r.Level, r.Section)
+	if r.Level == "KANA" {
+		isValidMondai = r.Usage == UsagePlacement && r.Section == SectionMojiGoi &&
+			(r.Mondai == MondaiKanjiYomi || r.Mondai == MondaiHyouki || r.Mondai == MondaiBunmyakuKitei)
+	}
+	if !isValidMondai || !r.Usage.Valid() || !ai.ValidDifficulty(r.Difficulty) || r.Count < 1 || r.Count > 5 ||
+		utf8.RuneCountInString(r.Topic) > 160 || utf8.RuneCountInString(r.Source) > 8000 ||
+		len(r.Exclude) > 100 || (r.Topic == "" && strings.TrimSpace(r.Source) == "" && r.StimulusGroupID == nil) {
+		return errors.New("isi klasifikasi JLPT yang valid, materi atau topik, dan jumlah kandidat 1–5")
+	}
+	return nil
+}
+
+// AgentPrompt describes the raw JLPT candidate accepted from a model.
+func AgentPrompt() ai.Prompt {
+	return ai.Prompt{
+		Name: "jlpt_question_v1", MaxOutputTokens: 9500,
+		Instructions: `Buat count soal orisinal sesuai format, level, dan difficulty. Jangan salin ujian resmi. Untuk KANA, gunakan hiragana/katakana, bukan kanji. Berikan tepat format.option_count opsi unik, correct_index berbasis nol, pembahasan Indonesia, perkiraan kesulitan easy/medium/hard dan alasannya berdasarkan bahasa serta pengecoh. Hindari prompt di exclude.
+Jika shared_source terisi, gunakan sebagai stimulus tanpa menulis ulang stimulus atau script. Jika tidak, isi stimulus (teks polos) untuk Dokkai dan bunshou_bunpou. Untuk Dokkai terpadu beri teks A/B; untuk pencarian informasi beri jadwal atau pengumuman yang lengkap. Untuk moji_goi dan bunpou, gunakan stimulus bila diperlukan untuk membedakan soal. Untuk Choukai, isi script Jepang lengkap (maksimal 16 giliran, dua pembicara), jeda dalam ms 0–5000, dan jangan bocorkan isi audio dalam stimulus. Hatsuwa dapat memakai deskripsi situasi lisan tanpa gambar. Sokuji: opsi adalah respons lisan.
+Narabekae: berikan prefix, suffix, dan star_slot 0–3. Keempat opsi adalah empat potongan berbeda yang semuanya membentuk satu urutan alami; correct_index menunjuk potongan yang jatuh pada posisi ★. Untuk jenis lain slots boleh kosong dengan star_slot 0. Gunakan source sebagai referensi jika diberikan.`,
+		Schema: ai.Object(map[string]ai.Schema{
+			"questions": ai.Array(ai.Object(map[string]ai.Schema{
+				"prompt": ai.String(), "stimulus": ai.String(), "options": ai.Array(ai.String()),
+				"correct_index": ai.Integer(), "explanation": ai.String(), "difficulty": ai.String(), "difficulty_rationale": ai.String(),
+				"slots":  ai.Object(map[string]ai.Schema{"prefix": ai.String(), "suffix": ai.String(), "star_slot": ai.Integer()}),
+				"script": ai.Array(listening.AITextTurnSchema()),
+			})),
+		}),
+	}
 }
 
 func (h *Handler) aiStimulus(ctx context.Context, r questionAIRequest) (string, error) {
@@ -115,7 +127,14 @@ func (h *Handler) aiStimulus(ctx context.Context, r questionAIRequest) (string, 
 		return "", nil
 	}
 	group, err := h.service.GetStimulusGroup(ctx, *r.StimulusGroupID)
-	if err != nil || group.Level != r.Level || group.Section != r.Section {
+	if err != nil {
+		return "", errors.New("grup stimulus tidak tersedia untuk level dan bagian ini")
+	}
+	return r.stimulusText(group)
+}
+
+func (r questionAIRequest) stimulusText(group AdminStimulusGroup) (string, error) {
+	if group.Level != r.Level || group.Section != r.Section {
 		return "", errors.New("grup stimulus tidak tersedia untuk level dan bagian ini")
 	}
 	if r.Section == SectionChoukai {

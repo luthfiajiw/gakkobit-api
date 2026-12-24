@@ -179,6 +179,22 @@ func (s *service) UpdateQuestionSet(ctx context.Context, id uuid.UUID, v SetInpu
 		if err != nil {
 			return err
 		}
+		if v.expectedDraftRevision != "" {
+			conflict := &applicationError{kind: ErrConflict, message: "Draf berubah atau tidak lagi dapat diedit. Tinjau ulang."}
+			if state.Published || state.Archived || state.HasAttempts {
+				return conflict
+			}
+			var raw json.RawMessage
+			raw, err = r.Draft(ctx, "question_set", id)
+			if errors.Is(err, ErrNotFound) {
+				raw = nil
+			} else if err != nil {
+				return err
+			}
+			if v.expectedDraftRevision != draftRevision(raw) {
+				return conflict
+			}
+		}
 		published = state.Published
 		if published {
 			if !samePlacement(v, state) {

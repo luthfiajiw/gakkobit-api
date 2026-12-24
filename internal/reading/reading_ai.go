@@ -103,18 +103,7 @@ func (h *Handler) generateReading() fiber.Handler {
 		if err := r.validate(); err != nil {
 			return readingAIResult{}, ai.Meta{}, err
 		}
-		prompt := ai.Prompt{
-			Name: "dokkai_v1", MaxOutputTokens: 8500,
-			Instructions: "Mode full atau passage: buat judul dan paragraph_count paragraf bahasa Jepang, tanpa baris kosong di dalam satu paragraf; gunakan source sebagai referensi jika diberikan dan terjemahkan dalam bahasa Indonesia bila include_translation aktif. Mode questions: jangan buat judul atau paragraf, gunakan body_raw sebagai satu-satunya sumber. Mode passage: questions harus kosong. Selain mode passage, buat question_count soal yang hanya dapat dijawab berdasarkan bacaan, dengan option_count opsi unik, satu jawaban benar dan correct_index berbasis nol. evidence wajib berupa kutipan verbatim singkat dari bacaan yang mendukung jawaban. Isi explanation bila diminta; jika tidak, gunakan string kosong. Hindari mengulang pertanyaan di exclude.",
-			Schema: ai.Object(map[string]ai.Schema{
-				"title":      ai.String(),
-				"paragraphs": ai.Array(ai.Object(map[string]ai.Schema{"japanese": ai.String(), "indonesian": ai.String()})),
-				"questions": ai.Array(ai.Object(map[string]ai.Schema{
-					"prompt_text": ai.String(), "options": ai.Array(ai.String()), "correct_index": ai.Integer(),
-					"explanation": ai.String(), "evidence": ai.String(),
-				})),
-			}),
-		}
+		prompt := AgentPrompt()
 		count := r.QuestionCount
 		if r.Mode == "passage" {
 			count = 1
@@ -122,6 +111,22 @@ func (h *Handler) generateReading() fiber.Handler {
 		result, meta, err := ai.Generate(ctx, h.generator, user, "reading", r.Mode, r, prompt, count, r.validateReading)
 		return result.Validated, meta, err
 	})
+}
+
+// AgentPrompt describes the raw Dokkai candidate accepted from a model.
+func AgentPrompt() ai.Prompt {
+	return ai.Prompt{
+		Name: "dokkai_v1", MaxOutputTokens: 8500,
+		Instructions: "Mode full atau passage: buat judul dan paragraph_count paragraf bahasa Jepang, tanpa baris kosong di dalam satu paragraf; gunakan source sebagai referensi jika diberikan dan terjemahkan dalam bahasa Indonesia bila include_translation aktif. Mode questions: jangan buat judul atau paragraf, gunakan body_raw sebagai satu-satunya sumber. Mode passage: questions harus kosong. Selain mode passage, buat question_count soal yang hanya dapat dijawab berdasarkan bacaan, dengan option_count opsi unik, satu jawaban benar dan correct_index berbasis nol. evidence wajib berupa kutipan verbatim singkat dari bacaan yang mendukung jawaban. Isi explanation bila diminta; jika tidak, gunakan string kosong. Hindari mengulang pertanyaan di exclude.",
+		Schema: ai.Object(map[string]ai.Schema{
+			"title":      ai.String(),
+			"paragraphs": ai.Array(ai.Object(map[string]ai.Schema{"japanese": ai.String(), "indonesian": ai.String()})),
+			"questions": ai.Array(ai.Object(map[string]ai.Schema{
+				"prompt_text": ai.String(), "options": ai.Array(ai.String()), "correct_index": ai.Integer(),
+				"explanation": ai.String(), "evidence": ai.String(),
+			})),
+		}),
+	}
 }
 
 func (r readingAIRequest) validateReading(out *readingAIOutput) (int, int) {

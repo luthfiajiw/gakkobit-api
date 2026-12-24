@@ -8182,6 +8182,10 @@ paths:
       responses:
         "200":
           description: OK
+          headers:
+            X-Gakkobit-Draft-Revision:
+              description: Revisi draf tersimpan, atau none
+              type: string
           schema:
             $ref: '#/definitions/internal_question.ContentDetailResponse'
         "400":
@@ -8228,6 +8232,10 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/internal_question.SetInput'
+      - description: Revisi draf dari GET untuk pembaruan kondisional
+        in: header
+        name: X-Gakkobit-Draft-Revision
+        type: string
       produces:
       - application/json
       responses:

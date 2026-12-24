@@ -1,13 +1,106 @@
 package question
 
 import (
+	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
 )
+
+func TestDraftRevisionHandlerContract(t *testing.T) {
+	lesson, id := uuid.New(), uuid.New()
+	input := validReadingSet(lesson)
+	live, _ := json.Marshal(input)
+	var draft json.RawMessage
+	state := QuestionSetState{Kind: input.Kind, Skill: &input.Skill, LessonID: input.LessonID}
+	repo := &contentRepositoryStub{
+		content: func(context.Context, string, uuid.UUID) (json.RawMessage, error) { return live, nil },
+		draft: func(context.Context, string, uuid.UUID) (json.RawMessage, error) {
+			if draft == nil {
+				return nil, ErrNotFound
+			}
+			return draft, nil
+		},
+		setState: func(context.Context, uuid.UUID) (QuestionSetState, error) { return state, nil },
+		saveDraft: func(_ context.Context, _ string, _ uuid.UUID, raw json.RawMessage) error {
+			draft = raw
+			return nil
+		},
+	}
+	h := &Handler{service: newStubService(repo)}
+	app := fiber.New()
+	app.Get("/question-sets/:id", h.adminDetail)
+	app.Patch("/question-sets/:id", h.adminUpdate)
+	path := "/question-sets/" + id.String()
+	const revision = "X-Gakkobit-Draft-Revision"
+	get := func(want string) {
+		t.Helper()
+		res, err := app.Test(httptest.NewRequest("GET", path, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != 200 || res.Header.Get(revision) != want {
+			t.Fatalf("GET: status=%d revision=%q; want 200/%q", res.StatusCode, res.Header.Get(revision), want)
+		}
+	}
+	patch := func(header, title string, wantStatus int) {
+		t.Helper()
+		input.Title = title
+		raw, _ := json.Marshal(input)
+		req := httptest.NewRequest("PATCH", path, strings.NewReader(string(raw)))
+		req.Header.Set("Content-Type", "application/json")
+		if header != "" {
+			req.Header.Set(revision, header)
+		}
+		res, err := app.Test(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != wantStatus {
+			t.Fatalf("PATCH %q: got %d; want %d", title, res.StatusCode, wantStatus)
+		}
+		if wantStatus == 409 {
+			var result struct {
+				Success bool   `json:"success"`
+				Error   string `json:"error"`
+			}
+			if err := json.NewDecoder(res.Body).Decode(&result); err != nil || result.Success || result.Error != "Draf berubah atau tidak lagi dapat diedit. Tinjau ulang." {
+				t.Fatalf("wrong conflict response: %+v %v", result, err)
+			}
+		}
+	}
+
+	get("none")
+	// The hash must include the persisted bytes, including whitespace stripped on response serialization.
+	draft = json.RawMessage(`{ "title": "concurrent editor" }`)
+	prior := fmt.Sprintf("%x", sha256.Sum256(draft))
+	get(prior)
+	patch("none", "must not write", 409)
+	get(prior)
+
+	patch(prior, "new draft", 200)
+	next := fmt.Sprintf("%x", sha256.Sum256(draft))
+	get(next)
+	patch(prior, "stale draft", 409)
+	get(next)
+
+	state.Published = true
+	patch(next, "set already published", 409)
+	get(next)
+	patch("", "ordinary editor update after publish", 200)
+	var stored SetInput
+	if err := json.Unmarshal(draft, &stored); err != nil || stored.Title != "ordinary editor update after publish" {
+		t.Fatalf("legacy update did not persist: %+v %v", stored, err)
+	}
+}
 
 func TestHandlerInputContracts(t *testing.T) {
 	h := &Handler{service: NewService(nil, nil)}

@@ -37,8 +37,8 @@ type kanjiAIResult struct {
 // @Router /admin/kanji/ai/generate [post]
 func (h *Handler) generateKanji() fiber.Handler {
 	return ai.Handler(h.generator, "kanji", func(ctx context.Context, user uuid.UUID, r kanjiAIRequest) (kanjiAIResult, ai.Meta, error) {
-		if r.ID == uuid.Nil || !ai.ValidLevel(r.Level) || r.Count < 1 || r.Count > 12 || len(r.Exclude) > 100 {
-			return kanjiAIResult{}, ai.Meta{}, errors.New("pilih kanji, level JLPT, dan 1–12 contoh")
+		if err := r.validate(); err != nil {
+			return kanjiAIResult{}, ai.Meta{}, err
 		}
 		detail, err := h.service.GetAdminDetail(ctx, r.ID)
 		if err != nil {
@@ -58,20 +58,32 @@ func (h *Handler) generateKanji() fiber.Handler {
 		for _, ex := range detail.ManualExamples {
 			input.Exclude = append(input.Exclude, ex.Word)
 		}
-		prompt := ai.Prompt{
-			Name: "kanji_v1", MaxOutputTokens: 3000,
-			Instructions: "Sarankan arti Indonesia ringkas kanji character dan count kosakata Jepang sungguhan yang mengandung kanji tersebut. Tiap contoh berisi bacaan hiragana dan arti sesuai konteks. Gunakan bacaan referensi jika relevan. Jangan ulangi kata dari exclude.",
-			Schema: ai.Object(map[string]ai.Schema{
-				"meanings_id": ai.Array(ai.String()),
-				"examples": ai.Array(ai.Object(map[string]ai.Schema{
-					"word": ai.String(), "reading": ai.String(), "meaning_id": ai.String(),
-				})),
-			}),
-		}
+		prompt := AgentPrompt()
 		return ai.Generate(ctx, h.generator, user, "kanji", "generate", input, prompt, r.Count, func(out *kanjiAIResult) (int, int) {
 			return validateKanjiAIOutput(out, detail.Character, r.Count, input.Exclude)
 		})
 	})
+}
+
+func (r kanjiAIRequest) validate() error {
+	if r.ID == uuid.Nil || !ai.ValidLevel(r.Level) || r.Count < 1 || r.Count > 12 || len(r.Exclude) > 100 {
+		return errors.New("pilih kanji, level JLPT, dan 1–12 contoh")
+	}
+	return nil
+}
+
+// AgentPrompt describes the raw Kanji candidate accepted from a model.
+func AgentPrompt() ai.Prompt {
+	return ai.Prompt{
+		Name: "kanji_v1", MaxOutputTokens: 3000,
+		Instructions: "Sarankan arti Indonesia ringkas kanji character dan count kosakata Jepang sungguhan yang mengandung kanji tersebut. Tiap contoh berisi bacaan hiragana dan arti sesuai konteks. Gunakan bacaan referensi jika relevan. Jangan ulangi kata dari exclude.",
+		Schema: ai.Object(map[string]ai.Schema{
+			"meanings_id": ai.Array(ai.String()),
+			"examples": ai.Array(ai.Object(map[string]ai.Schema{
+				"word": ai.String(), "reading": ai.String(), "meaning_id": ai.String(),
+			})),
+		}),
+	}
 }
 
 func validateKanjiAIOutput(out *kanjiAIResult, character string, count int, excluded []string) (int, int) {

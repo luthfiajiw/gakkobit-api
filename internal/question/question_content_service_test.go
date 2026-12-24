@@ -19,6 +19,7 @@ type contentRepositoryStub struct {
 	Repository
 	active         ContentRepository
 	boundTx        pgx.Tx
+	content        func(context.Context, string, uuid.UUID) (json.RawMessage, error)
 	state          func(context.Context, string, uuid.UUID) (ContentState, error)
 	draft          func(context.Context, string, uuid.UUID) (json.RawMessage, error)
 	saveDraft      func(context.Context, string, uuid.UUID, json.RawMessage) error
@@ -63,6 +64,14 @@ func (r *contentRepositoryStub) UseTx(tx pgx.Tx) ContentRepository {
 		return r.active
 	}
 	return r
+}
+
+func (r *contentRepositoryStub) Content(c context.Context, k string, id uuid.UUID) (json.RawMessage, error) {
+	return r.content(c, k, id)
+}
+
+func (r *contentRepositoryStub) WithQuestions(_ context.Context, live json.RawMessage, _ uuid.UUID) (json.RawMessage, error) {
+	return live, nil
 }
 
 func (r *contentRepositoryStub) ContentState(c context.Context, k string, id uuid.UUID) (ContentState, error) {
@@ -176,6 +185,57 @@ func TestQuestionSetAttemptAndPlacementRestrictions(t *testing.T) {
 			_, err := newStubService(active).UpdateQuestionSet(context.Background(), uuid.New(), v)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("got %v", err)
+			}
+		})
+	}
+}
+
+func TestDraftRevisionChecksTransactionStateAndReadErrors(t *testing.T) {
+	lesson, id := uuid.New(), uuid.New()
+	raw := json.RawMessage(`{"title":"draft"}`)
+	readError := errors.New("database read failed")
+	for _, tc := range []struct {
+		name    string
+		state   QuestionSetState
+		draft   json.RawMessage
+		readErr error
+		wantErr error
+	}{
+		{name: "matching revision", draft: raw},
+		{name: "stale revision", draft: json.RawMessage(`{"title":"other"}`), wantErr: ErrConflict},
+		{name: "published", state: QuestionSetState{ContentState: ContentState{Published: true}}, wantErr: ErrConflict},
+		{name: "archived", state: QuestionSetState{ContentState: ContentState{Archived: true}}, wantErr: ErrConflict},
+		{name: "attempts", state: QuestionSetState{HasAttempts: true}, wantErr: ErrConflict},
+		{name: "read failure", readErr: readError, wantErr: readError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tx := &transactionToken{}
+			locked, saved := false, false
+			txRepo := &contentRepositoryStub{
+				setState: func(_ context.Context, got uuid.UUID) (QuestionSetState, error) {
+					if got != id {
+						t.Fatalf("locked %v instead of %v", got, id)
+					}
+					locked = true
+					return tc.state, nil
+				},
+				draft: func(_ context.Context, kind string, got uuid.UUID) (json.RawMessage, error) {
+					if !locked || got != id || kind != "question_set" || tc.state.Published || tc.state.Archived || tc.state.HasAttempts {
+						t.Fatal("read draft without first checking eligibility under the row lock")
+					}
+					return tc.draft, tc.readErr
+				},
+				saveDraft: func(context.Context, string, uuid.UUID, json.RawMessage) error {
+					saved = true
+					return nil
+				},
+			}
+			base := &contentRepositoryStub{active: txRepo}
+			input := validReadingSet(lesson)
+			input.expectedDraftRevision = draftRevision(raw)
+			_, err := NewService(&transactionRunnerStub{tx: tx}, base).UpdateQuestionSet(context.Background(), id, input)
+			if !errors.Is(err, tc.wantErr) || saved != (tc.wantErr == nil) || base.boundTx != tx {
+				t.Fatalf("err=%v saved=%t tx=%v; want err=%v", err, saved, base.boundTx, tc.wantErr)
 			}
 		})
 	}
