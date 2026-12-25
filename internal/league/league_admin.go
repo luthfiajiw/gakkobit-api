@@ -47,11 +47,12 @@ func (r Repository) adminMembersQuery(ctx context.Context, p utils.PaginationPar
         WHERE m.starts_at=league_week(now()) AND u.display_name ILIKE '%'||$1||'%'
           AND (NOT $2 OR signals.flagged)
     `
+	q := r.querier(ctx)
 	var total int
-	if err := r.q.QueryRow(ctx, "SELECT count(*)"+source, p.Search, flagged).Scan(&total); err != nil {
+	if err := q.QueryRow(ctx, "SELECT count(*)"+source, p.Search, flagged).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := r.q.Query(ctx, `
+	rows, err := q.Query(ctx, `
         SELECT m.user_id,u.display_name,g.tier,g.id,m.xp,m.withdrawn,signals.flagged
     `+source+" ORDER BY signals.flagged DESC,m.xp DESC,m.user_id LIMIT $3 OFFSET $4", p.Search, flagged, p.Limit, p.Offset())
 	if err != nil {
@@ -76,7 +77,7 @@ func (s *Service) adminPeriods(c fiber.Ctx) error {
 }
 
 func (r Repository) periods(ctx context.Context, p utils.PaginationParams) ([]adminPeriod, error) {
-	rows, err := r.q.Query(ctx, `
+	rows, err := r.querier(ctx).Query(ctx, `
         SELECT p.starts_at,p.settled_at,count(DISTINCT g.id),count(m.user_id)
         FROM league_periods p LEFT JOIN league_groups g ON g.starts_at=p.starts_at
         LEFT JOIN league_memberships m ON m.group_id=g.id

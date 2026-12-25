@@ -136,6 +136,17 @@ func TestAuthSessionCacheHitAndInvalidation(t *testing.T) {
 	if code := doReq(); code != 403 {
 		t.Fatalf("demoted user status = %d, want 403", code)
 	}
+
+	// Missing session returns 401; transient DB error returns 503.
+	store.setRow(fakeRow{err: pgx.ErrNoRows})
+	m.InvalidateUser(userID)
+	if code := doReq(); code != 401 {
+		t.Fatalf("missing session status = %d, want 401", code)
+	}
+	store.setRow(fakeRow{err: context.DeadlineExceeded})
+	if code := doReq(); code != 503 {
+		t.Fatalf("db outage status = %d, want 503", code)
+	}
 }
 
 func TestSessionCacheRulesAndConcurrency(t *testing.T) {

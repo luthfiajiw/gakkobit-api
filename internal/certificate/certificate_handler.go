@@ -3,7 +3,6 @@ package certificate
 import (
 	"errors"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -14,47 +13,72 @@ import (
 	"nihon-no-hikari-api/pkg/utils"
 )
 
+type Handler struct {
+	service *Service
+	auth    middleware.Middleware
+}
+
+func NewHandler(service *Service, auth middleware.Middleware) *Handler {
+	return &Handler{service: service, auth: auth}
+}
+
 func (s *Service) RegisterRoutes(app *fiber.App, auth middleware.Middleware) {
+	NewHandler(s, auth).RegisterRoutes(app)
+}
+
+func (h *Handler) RegisterRoutes(app *fiber.App) {
 	verify := limiter.New(limiter.Config{Max: 30, Expiration: time.Minute})
 	app.Get("/api/v1/certificates/verify/:code", verify, func(c fiber.Ctx) error {
 		c.Set("Cache-Control", "no-store")
 		c.Set("X-Robots-Tag", "noindex, nofollow")
-		code := strings.ToUpper(strings.TrimSpace(c.Params("code")))
-		if !validCode.MatchString(code) {
-			return reply(c, 400, nil, errInvalid)
-		}
-		result, err := s.repo.verification(c.Context(), code)
+		result, err := h.service.Verify(c.Context(), c.Params("code"))
 		return reply(c, 200, result, err)
 	})
 	limited := limiter.New(limiter.Config{Max: 10, Expiration: time.Minute,
 		KeyGenerator: func(c fiber.Ctx) string { return owner(c).String() },
 	})
-	group := app.Group("/api/v1/certificates", auth.AuthMiddleware())
+	group := app.Group("/api/v1/certificates", h.auth.AuthMiddleware())
 	group.Get("", func(c fiber.Ctx) error {
-		d, err := s.repo.list(c.Context(), owner(c))
+		uid, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+		}
+		d, err := h.service.List(c.Context(), uid)
 		return reply(c, 200, d, err)
 	})
 	group.Get("/available", func(c fiber.Ctx) error {
-		items, err := s.repo.available(c.Context(), owner(c))
+		uid, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+		}
+		items, err := h.service.Available(c.Context(), uid)
 		return reply(c, 200, items, err)
 	})
 	group.Post("/preview", limited, func(c fiber.Ctx) error {
+		uid, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+		}
 		var input IssueInput
 		if c.Bind().Body(&input) != nil {
 			return reply(c, 400, nil, errInvalid)
 		}
-		data, err := s.preview(c.Context(), owner(c), input)
+		data, err := h.service.preview(c.Context(), uid, input)
 		if err != nil {
 			return reply(c, 200, nil, err)
 		}
 		return pdfResponse(c, data, "inline")
 	})
 	group.Post("", limited, func(c fiber.Ctx) error {
+		uid, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+		}
 		var input IssueInput
 		if c.Bind().Body(&input) != nil {
 			return reply(c, 400, nil, errInvalid)
 		}
-		d, err := s.issue(c.Context(), owner(c), input)
+		d, err := h.service.issue(c.Context(), uid, input)
 		status := 200
 		if d.Status == "generating" {
 			status = 202
@@ -62,43 +86,111 @@ func (s *Service) RegisterRoutes(app *fiber.App, auth middleware.Middleware) {
 		return reply(c, status, d, err)
 	})
 	group.Get("/:id", withID(func(c fiber.Ctx, id uuid.UUID) error {
-		d, err := s.repo.owned(c.Context(), owner(c), id)
+		uid, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+		}
+		d, err := h.service.GetOwned(c.Context(), uid, id)
 		return reply(c, 200, d, err)
 	}))
 	group.Get("/:id/download", withID(func(c fiber.Ctx, id uuid.UUID) error {
-		data, err := s.download(c.Context(), owner(c), id)
+		uid, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+		}
+		data, err := h.service.download(c.Context(), uid, id)
 		if err != nil {
 			return reply(c, 200, nil, err)
 		}
 		return pdfResponse(c, data, `attachment; filename="gakkobit-certificate.pdf"`)
 	}))
 	group.Post("/:id/retry", limited, withID(func(c fiber.Ctx, id uuid.UUID) error {
-		if !s.enabled {
-			return reply(c, 503, nil, errDisabled)
+		uid, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
 		}
-		d, err := s.repo.retry(c.Context(), owner(c), id)
+		d, err := h.service.Retry(c.Context(), uid, id)
 		return reply(c, 202, d, err)
 	}))
-	group.Post("/:id/correction-requests", limited, withID(s.requestCorrection))
-	app.Get("/api/v1/courses/:id/certificate-eligibility", auth.AuthMiddleware(), withID(func(c fiber.Ctx, id uuid.UUID) error {
-		if err := s.repo.refreshCompletion(c.Context(), owner(c), id); err != nil {
-			return reply(c, 200, nil, err)
+	group.Post("/:id/correction-requests", limited, withID(h.requestCorrection))
+	app.Get("/api/v1/courses/:id/certificate-eligibility", h.auth.AuthMiddleware(), withID(func(c fiber.Ctx, id uuid.UUID) error {
+		uid, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
 		}
-		result, err := s.repo.eligibility(c.Context(), owner(c), id)
+		result, err := h.service.GetEligibility(c.Context(), uid, id)
 		return reply(c, 200, result, err)
 	}))
-	admin := app.Group("/api/v1/admin/certificates", auth.AuthMiddleware(), auth.RequireRole("Admin"))
-	admin.Get("", s.adminList)
-	admin.Get("/correction-requests", s.corrections)
-	admin.Post("/:id/revoke", withID(s.revoke))
-	admin.Post("/:id/reissue", withID(s.reissue))
+	admin := app.Group("/api/v1/admin/certificates", h.auth.AuthMiddleware(), h.auth.RequireRole("Admin"))
+	admin.Get("", h.adminList)
+	admin.Get("/correction-requests", h.corrections)
+	admin.Post("/:id/revoke", withID(h.revoke))
+	admin.Post("/:id/reissue", withID(h.reissue))
 }
 
-func owner(c fiber.Ctx) uuid.UUID { return c.Locals(utils.UserIDKey).(uuid.UUID) }
+func (h *Handler) requestCorrection(c fiber.Ctx, id uuid.UUID) error {
+	uid, ok := utils.GetUserID(c)
+	if !ok {
+		return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+	}
+	var input struct {
+		Recipient string `json:"recipient_name"`
+	}
+	if c.Bind().Body(&input) != nil {
+		return reply(c, 400, nil, errInvalid)
+	}
+	request, err := h.service.RequestCorrection(c.Context(), uid, id, input.Recipient)
+	return reply(c, 201, request, err)
+}
+
+func (h *Handler) adminList(c fiber.Ctx) error {
+	items, total, err := h.service.AdminList(c.Context(), utils.ParsePaginationParams(c))
+	return reply(c, 200, fiber.Map{"items": items, "total": total}, err)
+}
+
+func (h *Handler) corrections(c fiber.Ctx) error {
+	items, err := h.service.Corrections(c.Context(), utils.ParsePaginationParams(c))
+	return reply(c, 200, items, err)
+}
+
+func (h *Handler) revoke(c fiber.Ctx, id uuid.UUID) error {
+	adminID, ok := utils.GetUserID(c)
+	if !ok {
+		return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+	}
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	if c.Bind().Body(&input) != nil {
+		return reply(c, 400, nil, errInvalid)
+	}
+	err := h.service.Revoke(c.Context(), adminID, id, input.Reason)
+	return reply(c, 200, nil, err)
+}
+
+func (h *Handler) reissue(c fiber.Ctx, id uuid.UUID) error {
+	adminID, ok := utils.GetUserID(c)
+	if !ok {
+		return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+	}
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	if c.Bind().Body(&input) != nil {
+		return reply(c, 400, nil, errInvalid)
+	}
+	result, err := h.service.Reissue(c.Context(), adminID, id, input.Reason)
+	return reply(c, 202, result, err)
+}
+
+func owner(c fiber.Ctx) uuid.UUID {
+	id, _ := utils.GetUserID(c)
+	return id
+}
 
 func withID(handler func(fiber.Ctx, uuid.UUID) error) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		id, err := uuid.Parse(c.Params("id"))
+		id, err := utils.ParseUUIDParam(c, "id")
 		if err != nil {
 			return reply(c, 400, nil, errInvalid)
 		}

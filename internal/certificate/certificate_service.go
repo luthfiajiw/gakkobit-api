@@ -21,7 +21,7 @@ import (
 )
 
 type Service struct {
-	tx      db.WithTx
+	tx      db.TxManager
 	repo    Repository
 	baseURL string
 	enabled bool
@@ -29,7 +29,7 @@ type Service struct {
 	bucket  string
 }
 
-func NewService(tx db.WithTx, repo Repository, baseURL string) *Service {
+func NewService(tx db.TxManager, repo Repository, baseURL string) *Service {
 	return &Service{tx: tx, repo: repo, baseURL: strings.TrimRight(baseURL, "/"), enabled: true}
 }
 
@@ -91,12 +91,11 @@ func (s *Service) issue(ctx context.Context, user uuid.UUID, input IssueInput) (
 		return Document{}, errInvalid
 	}
 	var result Document
-	err = s.tx.Exec(ctx, func(tx pgx.Tx) error {
-		r := s.repo.UseTx(tx)
-		if err := r.lockOwner(ctx, user, input.CourseID); err != nil {
+	err = s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.repo.lockOwner(ctx, user, input.CourseID); err != nil {
 			return err
 		}
-		existing, err := r.current(ctx, user, input.CourseID)
+		existing, err := s.repo.current(ctx, user, input.CourseID)
 		if err == nil {
 			if existing.Status == "revoked" || existing.Status == "superseded" {
 				return errConflict
@@ -107,10 +106,10 @@ func (s *Service) issue(ctx context.Context, user uuid.UUID, input IssueInput) (
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		if err := r.refreshCompletion(ctx, user, input.CourseID); err != nil {
+		if err := s.repo.refreshCompletion(ctx, user, input.CourseID); err != nil {
 			return err
 		}
-		item, err := r.completion(ctx, user, input.CourseID)
+		item, err := s.repo.completion(ctx, user, input.CourseID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errLocked
 		}
@@ -118,7 +117,7 @@ func (s *Service) issue(ctx context.Context, user uuid.UUID, input IssueInput) (
 			return err
 		}
 		item.Recipient = name
-		result, err = insertWithCode(ctx, r, user, item, nil)
+		result, err = insertWithCode(ctx, s.repo, user, item, nil)
 		return err
 	})
 	return result, err
@@ -135,35 +134,57 @@ func insertWithCode(ctx context.Context, r Repository, user uuid.UUID, d Documen
 	return Document{}, errors.New("could not allocate certificate code")
 }
 
+func (s *Service) processNext(ctx context.Context) (bool, error) {
+	itemCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+
+	// Step 1: Read pending certificate without holding a DB transaction open during PDF/storage I/O.
+	d, err := s.repo.pending(itemCtx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	// Step 2: CPU-heavy PDF rendering & remote Supabase Storage upload happen outside any DB transaction.
+	issued := time.Now().UTC()
+	d.IssuedAt = &issued
+	data, renderErr := renderPDF(d, s.baseURL+"/verify/"+d.Code, false)
+	var blob certificateBlob
+	var persistErr error
+	if renderErr == nil {
+		blob, persistErr = s.persist(itemCtx, d, data)
+	}
+
+	// Step 3: Commit state transition atomically in a short DB transaction.
+	commitCtx, stopCommit := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer stopCommit()
+
+	if renderErr != nil {
+		slog.Error("certificate rendering failed", "id", d.ID, "error", renderErr)
+		return true, s.repo.fail(commitCtx, d.ID)
+	}
+	if persistErr != nil {
+		slog.Error("certificate storage failed", "id", d.ID, "error", persistErr)
+		return true, s.repo.fail(commitCtx, d.ID)
+	}
+
+	return true, s.tx.WithinTx(commitCtx, func(txCtx context.Context) error {
+		return s.repo.complete(txCtx, d, blob, issued)
+	})
+}
+
 func (s *Service) RunWorker(ctx context.Context) {
 	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
-	for {
-		err := s.tx.Exec(ctx, func(tx pgx.Tx) error {
-			repo := s.repo.UseTx(tx)
-			d, err := repo.pending(ctx)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			issued := time.Now().UTC()
-			d.IssuedAt = &issued
-			data, err := renderPDF(d, s.baseURL+"/verify/"+d.Code, false)
-			if err != nil {
-				slog.Error("certificate rendering failed", "id", d.ID, "error", err)
-				return repo.fail(ctx, d.ID)
-			}
-			blob, err := s.persist(ctx, d, data)
-			if err != nil {
-				slog.Error("certificate storage failed", "id", d.ID, "error", err)
-				return repo.fail(ctx, d.ID)
-			}
-			return repo.complete(ctx, d, blob, issued)
-		})
+	for ctx.Err() == nil {
+		processed, err := s.processNext(ctx)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("certificate worker", "error", err)
+		}
+		if processed && err == nil {
+			continue
 		}
 		select {
 		case <-ctx.Done():

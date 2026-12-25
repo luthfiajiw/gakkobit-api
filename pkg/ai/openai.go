@@ -35,11 +35,16 @@ func (p OpenAI) Generate(ctx context.Context, prompt Prompt) (json.RawMessage, U
 	if err != nil {
 		return nil, Usage{}, ErrUnavailable
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+	}()
+	switch {
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return nil, Usage{}, ErrRateLimit
+	case resp.StatusCode >= 500:
 		return nil, Usage{}, ErrUnavailable
-	}
-	if resp.StatusCode != http.StatusOK {
+	case resp.StatusCode != http.StatusOK:
 		return nil, Usage{}, ErrProvider
 	}
 	var result struct {

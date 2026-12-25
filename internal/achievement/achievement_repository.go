@@ -2,6 +2,7 @@ package achievement
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"nihon-no-hikari-api/pkg/db"
@@ -11,8 +12,34 @@ type Repository struct{ q db.Querier }
 
 func NewRepository(q db.Querier) Repository { return Repository{q: q} }
 
+func (r Repository) querier(ctx context.Context) db.Querier {
+	return db.GetQuerier(ctx, r.q)
+}
+
+func (r Repository) isHistoricalQueued(ctx context.Context, user uuid.UUID) (bool, error) {
+	var historical bool
+	err := r.querier(ctx).QueryRow(ctx, "SELECT coalesce((SELECT historical FROM achievement_refresh_queue WHERE user_id=$1),false)", user).Scan(&historical)
+	return historical, err
+}
+
+func (r Repository) dequeue(ctx context.Context, user uuid.UUID, queued time.Time) error {
+	_, err := r.querier(ctx).Exec(ctx, `
+        DELETE FROM achievement_refresh_queue WHERE user_id=$1 AND queued_at<=$2
+    `, user, queued)
+	return err
+}
+
+func (r Repository) claimNextPending(ctx context.Context) (pendingRefresh, error) {
+	var next pendingRefresh
+	err := r.querier(ctx).QueryRow(ctx, `
+        SELECT user_id,queued_at,historical FROM achievement_refresh_queue
+        ORDER BY queued_at,user_id LIMIT 1 FOR UPDATE SKIP LOCKED
+    `).Scan(&next.user, &next.queued, &next.historical)
+	return next, err
+}
+
 func (r Repository) metrics(ctx context.Context, user uuid.UUID) (map[string]int64, error) {
-	rows, err := r.q.Query(ctx, `
+	rows, err := r.querier(ctx).Query(ctx, `
         WITH metrics(code,value) AS (
             SELECT 'xp_collector',coalesce(sum(xp),0) FROM activity_events WHERE user_id=$1
             UNION ALL SELECT 'streak_warrior',longest_streak FROM user_streaks WHERE user_id=$1
@@ -54,7 +81,7 @@ func (r Repository) metrics(ctx context.Context, user uuid.UUID) (map[string]int
 }
 
 func (r Repository) award(ctx context.Context, user uuid.UUID, codes []string, tiers []int32, seen bool) error {
-	_, err := r.q.Exec(ctx, `
+	_, err := r.querier(ctx).Exec(ctx, `
         INSERT INTO achievement_awards(user_id,code,tier,seen)
         SELECT $1,code,tier,$4 FROM unnest($2::text[],$3::int[]) AS earned(code,tier)
         ON CONFLICT DO NOTHING
@@ -63,7 +90,7 @@ func (r Repository) award(ctx context.Context, user uuid.UUID, codes []string, t
 }
 
 func (r Repository) awards(ctx context.Context, user uuid.UUID) (map[string][]Award, error) {
-	rows, err := r.q.Query(ctx, `
+	rows, err := r.querier(ctx).Query(ctx, `
         SELECT code,tier,earned_at,seen FROM achievement_awards WHERE user_id=$1 ORDER BY tier
     `, user)
 	if err != nil {
@@ -83,12 +110,12 @@ func (r Repository) awards(ctx context.Context, user uuid.UUID) (map[string][]Aw
 
 func (r Repository) showcase(ctx context.Context, user uuid.UUID) ([]string, error) {
 	var codes []string
-	err := r.q.QueryRow(ctx, `SELECT coalesce((SELECT codes FROM achievement_showcases WHERE user_id=$1),ARRAY[]::text[])`, user).Scan(&codes)
+	err := r.querier(ctx).QueryRow(ctx, `SELECT coalesce((SELECT codes FROM achievement_showcases WHERE user_id=$1),ARRAY[]::text[])`, user).Scan(&codes)
 	return codes, err
 }
 
 func (r Repository) saveShowcase(ctx context.Context, user uuid.UUID, codes []string) (bool, error) {
-	result, err := r.q.Exec(ctx, `
+	result, err := r.querier(ctx).Exec(ctx, `
         INSERT INTO achievement_showcases(user_id,codes)
         SELECT $1,$2::text[]
         WHERE NOT EXISTS (SELECT FROM unnest($2::text[]) AS c(code)
@@ -104,7 +131,7 @@ func (r Repository) seen(ctx context.Context, user uuid.UUID, awards []Award) er
 		codes = append(codes, a.Code)
 		tiers = append(tiers, int32(a.Tier))
 	}
-	_, err := r.q.Exec(ctx, `
+	_, err := r.querier(ctx).Exec(ctx, `
         UPDATE achievement_awards a SET seen=true FROM unnest($2::text[],$3::int[]) AS selection(code,tier)
         WHERE a.user_id=$1 AND a.code=selection.code AND a.tier=selection.tier
     `, user, codes, tiers)

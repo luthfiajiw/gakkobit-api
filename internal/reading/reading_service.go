@@ -327,7 +327,5 @@ func (s *service) Update(ctx context.Context, id uuid.UUID, in ReadingInput) (Ad
 }
 
 func (s *service) Delete(ctx context.Context, id uuid.UUID) error {
-	return s.execTx(ctx, func(repo Repository) error {
-		return repo.DeleteReading(ctx, id)
-	})
+	return s.repo.DeleteReading(ctx, id)
 }

@@ -20,16 +20,19 @@ func (s *Service) moderate(c fiber.Ctx) error {
 		input.Disqualify == (input.XPDelta != nil) || (input.XPDelta != nil && (*input.XPDelta > 1000000 || *input.XPDelta < -1000000 || *input.XPDelta == 0)) {
 		return c.Status(400).JSON(utils.ErrorRes{Error: "Pilih satu tindakan dan isi alasan moderasi."})
 	}
-	admin := c.Locals(utils.UserIDKey).(uuid.UUID)
-	err = s.withLock(c.Context(), func(r Repository) error {
-		return r.moderateMember(c.Context(), admin, user, input.XPDelta, input.Disqualify, input.Reason)
+	admin, ok := utils.GetUserID(c)
+	if !ok {
+		return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+	}
+	err = s.withLock(c.Context(), func(txCtx context.Context) error {
+		return s.repo.moderateMember(txCtx, admin, user, input.XPDelta, input.Disqualify, input.Reason)
 	})
 	return respond(c, nil, err)
 }
 
 func (r Repository) moderateMember(ctx context.Context, admin, user uuid.UUID, delta *int64, disqualify bool, reason string) error {
 	var ignored int
-	return r.q.QueryRow(ctx, `
+	return r.querier(ctx).QueryRow(ctx, `
         WITH change AS (
             UPDATE league_memberships SET withdrawn=$2, xp=GREATEST(0,xp+COALESCE($3,0)), score_at=clock_timestamp()
             WHERE user_id=$1 AND starts_at=league_week(now()) AND NOT withdrawn AND final_rank IS NULL

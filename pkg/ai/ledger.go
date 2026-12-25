@@ -27,7 +27,11 @@ func (l PostgresLedger) Reserve(ctx context.Context, e Entry, perMinute, perDay 
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = tx.Rollback(rbCtx)
+	}()
 	// Serialize reservations across API instances; no lock is held during inference.
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(42799421)`); err != nil {
 		return 0, err

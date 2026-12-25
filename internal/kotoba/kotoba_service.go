@@ -273,7 +273,9 @@ func (s *Service) RunCleanup(ctx context.Context) {
 		return
 	}
 	run := func() {
-		if err := s.Cleanup(ctx, time.Now()); err != nil && ctx.Err() == nil {
+		tickCtx, cancel := context.WithTimeout(ctx, 4*time.Minute)
+		defer cancel()
+		if err := s.Cleanup(tickCtx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.Error("kotoba cleanup worker failed", "error", err)
 		}
 	}

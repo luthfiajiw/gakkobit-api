@@ -46,13 +46,19 @@ func RegisterPath(app *fiber.App, svc Service, q db.Querier, tx db.WithTx, auth 
 			}
 			course = id
 		}
-		user := c.Locals(utils.UserIDKey).(uuid.UUID)
+		user, ok := utils.GetUserID(c)
+		if !ok {
+			return pathError(c, 401, "Pengguna tidak terautentikasi.")
+		}
 		data, err := r.path(c.Context(), svc, user, course)
 		return pathReply(c, data, err)
 	}
 	app.Get("/api/v1/learning-path", auth.AuthMiddleware(), path)
 	app.Get("/api/v1/learning-path/library", auth.AuthMiddleware(), func(c fiber.Ctx) error {
-		user := c.Locals(utils.UserIDKey).(uuid.UUID)
+		user, ok := utils.GetUserID(c)
+		if !ok {
+			return pathError(c, 401, "Pengguna tidak terautentikasi.")
+		}
 		var data []byte
 		err := q.QueryRow(c.Context(), `WITH studied AS (
 			SELECT source_type,source_id,item_key FROM learning_item_history WHERE user_id=$1
@@ -70,7 +76,10 @@ func RegisterPath(app *fiber.App, svc Service, q db.Querier, tx db.WithTx, auth 
 	})
 	app.Get("/api/v1/courses/:course/learning-path", auth.AuthMiddleware(), path)
 	handle := func(c fiber.Ctx) error {
-		user := c.Locals(utils.UserIDKey).(uuid.UUID)
+		user, ok := utils.GetUserID(c)
+		if !ok {
+			return pathError(c, 401, "Pengguna tidak terautentikasi.")
+		}
 		id, err := uuid.Parse(c.Params("id"))
 		if err != nil {
 			return pathError(c, 400, "ID latihan tidak valid.")

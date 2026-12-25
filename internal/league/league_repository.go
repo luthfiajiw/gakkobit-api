@@ -5,22 +5,25 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"nihon-no-hikari-api/pkg/db"
 )
 
 type Repository struct{ q db.Querier }
 
-func NewRepository(q db.Querier) Repository     { return Repository{q: q} }
-func (r Repository) UseTx(tx pgx.Tx) Repository { return NewRepository(tx) }
+func NewRepository(q db.Querier) Repository { return Repository{q: q} }
+
+func (r Repository) querier(ctx context.Context) db.Querier {
+	return db.GetQuerier(ctx, r.q)
+}
 
 func (r Repository) lock(ctx context.Context) error {
-	_, err := r.q.Exec(ctx, "SELECT pg_advisory_xact_lock(40041)")
+	_, err := r.querier(ctx).Exec(ctx, "SELECT pg_advisory_xact_lock(40041)")
 	return err
 }
 
 func (r Repository) participation(ctx context.Context, user uuid.UUID, enabled bool) error {
-	if _, err := r.q.Exec(ctx, `
+	q := r.querier(ctx)
+	if _, err := q.Exec(ctx, `
         INSERT INTO league_players(user_id,opted_in) VALUES ($1,$2)
         ON CONFLICT(user_id) DO UPDATE SET opted_in=excluded.opted_in
     `, user, enabled); err != nil {
@@ -29,13 +32,13 @@ func (r Repository) participation(ctx context.Context, user uuid.UUID, enabled b
 	if enabled {
 		return nil
 	}
-	if _, err := r.q.Exec(ctx, `
+	if _, err := q.Exec(ctx, `
         UPDATE league_xp_events SET processed=true
         WHERE user_id=$1 AND starts_at=league_week(clock_timestamp()) AND NOT processed
     `, user); err != nil {
 		return err
 	}
-	_, err := r.q.Exec(ctx, `
+	_, err := q.Exec(ctx, `
         UPDATE league_memberships SET withdrawn=true
         WHERE user_id=$1 AND starts_at=league_week(clock_timestamp()) AND final_rank IS NULL
     `, user)
@@ -43,10 +46,11 @@ func (r Repository) participation(ctx context.Context, user uuid.UUID, enabled b
 }
 
 func (r Repository) board(ctx context.Context, user uuid.UUID) (Board, error) {
+	q := r.querier(ctx)
 	var b Board
 	var tier int
 	b.Entries = []Entry{}
-	err := r.q.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
         SELECT COALESCE(p.opted_in,false), COALESCE(p.tier,1), league_week(now()), now()
         FROM (SELECT $1::uuid AS id) u LEFT JOIN league_players p ON p.user_id=u.id
     `, user).Scan(&b.Enabled, &tier, &b.StartsAt, &b.ServerTime)
@@ -54,11 +58,11 @@ func (r Repository) board(ctx context.Context, user uuid.UUID) (Board, error) {
 		return b, err
 	}
 	b.EndsAt = b.StartsAt.AddDate(0, 0, 7)
-	b.Tier = tiers[tier-1]
+	b.Tier = tierName(tier)
 	if !b.Enabled {
 		return b, nil
 	}
-	rows, err := r.q.Query(ctx, `
+	rows, err := q.Query(ctx, `
         SELECT u.display_name, sp.username, u.avatar_url, m.xp, m.user_id=$1, g.tier
         FROM league_memberships mine
         JOIN league_groups g ON g.id=mine.group_id
@@ -80,7 +84,7 @@ func (r Repository) board(ctx context.Context, user uuid.UUID) (Board, error) {
 		e.Rank = len(b.Entries) + 1
 		b.Entries = append(b.Entries, e)
 	}
-	b.Tier = tiers[tier-1]
+	b.Tier = tierName(tier)
 	up, down := zones(len(b.Entries), tier)
 	for i := range b.Entries {
 		b.Entries[i].Zone = "stay"
@@ -95,7 +99,7 @@ func (r Repository) board(ctx context.Context, user uuid.UUID) (Board, error) {
 }
 
 func (r Repository) history(ctx context.Context, user uuid.UUID) ([]Result, error) {
-	rows, err := r.q.Query(ctx, `
+	rows, err := r.querier(ctx).Query(ctx, `
         SELECT m.starts_at,g.tier,m.final_tier,m.final_rank,m.final_size,m.xp
         FROM league_memberships m JOIN league_groups g ON g.id=m.group_id
         WHERE m.user_id=$1 AND m.final_rank IS NOT NULL ORDER BY m.starts_at DESC
@@ -111,20 +115,21 @@ func (r Repository) history(ctx context.Context, user uuid.UUID) ([]Result, erro
 		if err := rows.Scan(&item.StartsAt, &tier, &next, &item.Rank, &item.Size, &item.XP); err != nil {
 			return nil, err
 		}
-		item.Tier, item.NextTier = tiers[tier-1], tiers[next-1]
+		item.Tier, item.NextTier = tierName(tier), tierName(next)
 		results = append(results, item)
 	}
 	return results, rows.Err()
 }
 
 func (r Repository) process(ctx context.Context) error {
+	q := r.querier(ctx)
 	var current time.Time
-	if err := r.q.QueryRow(ctx, "SELECT league_week(clock_timestamp())").Scan(&current); err != nil {
+	if err := q.QueryRow(ctx, "SELECT league_week(clock_timestamp())").Scan(&current); err != nil {
 		return err
 	}
 	// Work oldest first. Finish that week's credits before determining next week's tier.
 	var week time.Time
-	err := r.q.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
         SELECT min(starts_at) FROM (
             SELECT starts_at FROM league_xp_events WHERE NOT processed
             UNION ALL SELECT starts_at FROM league_periods WHERE settled_at IS NULL AND starts_at<$1
@@ -135,17 +140,17 @@ func (r Repository) process(ctx context.Context) error {
 		return err
 	}
 
-	if _, err = r.q.Exec(ctx, "INSERT INTO league_periods VALUES ($1,NULL) ON CONFLICT DO NOTHING", week); err != nil {
+	if _, err = q.Exec(ctx, "INSERT INTO league_periods VALUES ($1,NULL) ON CONFLICT DO NOTHING", week); err != nil {
 		return err
 	}
 	// Consume each credit in order so first activities determine group placement.
-	if _, err = r.q.Exec(ctx, `SELECT apply_league_credits($1,500)`, week); err != nil {
+	if _, err = q.Exec(ctx, `SELECT apply_league_credits($1,500)`, week); err != nil {
 		return err
 	}
 	if !week.Before(current) {
 		return nil
 	}
 
-	_, err = r.q.Exec(ctx, `SELECT settle_league_week($1)`, week)
+	_, err = q.Exec(ctx, `SELECT settle_league_week($1)`, week)
 	return err
 }

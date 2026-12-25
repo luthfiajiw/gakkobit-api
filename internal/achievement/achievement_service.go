@@ -5,15 +5,33 @@ import (
 	"slices"
 
 	"github.com/google/uuid"
+	"nihon-no-hikari-api/pkg/db"
 )
 
-type Service struct{ repo Repository }
+type Service struct {
+	tx   db.TxManager
+	repo Repository
+}
 
 func NewService(repo Repository) *Service { return &Service{repo: repo} }
 
+func NewServiceWithTx(tx db.TxManager, repo Repository) *Service { return &Service{tx: tx, repo: repo} }
+
+func (s *Service) List(ctx context.Context, user uuid.UUID) ([]Achievement, error) {
+	return s.list(ctx, user)
+}
+
+func (s *Service) Acknowledge(ctx context.Context, user uuid.UUID, awards []Award) error {
+	return s.repo.seen(ctx, user, awards)
+}
+
+func (s *Service) SaveShowcase(ctx context.Context, user uuid.UUID, codes []string) (bool, error) {
+	return s.repo.saveShowcase(ctx, user, codes)
+}
+
 func (s *Service) list(ctx context.Context, user uuid.UUID) ([]Achievement, error) {
-	var historical bool
-	if err := s.repo.q.QueryRow(ctx, "SELECT coalesce((SELECT historical FROM achievement_refresh_queue WHERE user_id=$1),false)", user).Scan(&historical); err != nil {
+	historical, err := s.repo.isHistoricalQueued(ctx, user)
+	if err != nil {
 		return nil, err
 	}
 	return s.evaluate(ctx, user, historical)

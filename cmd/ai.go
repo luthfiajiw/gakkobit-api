@@ -1,7 +1,7 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"strings"
@@ -22,10 +22,13 @@ func contentAI(cfg *config.Config, pool *pgxpool.Pool) *ai.Engine {
 		!validPrice(cfg.AIBudget) || !validPrice(cfg.AIInputPrice) || !validPrice(cfg.AIOutputPrice) ||
 		cfg.AITimeout <= 0 || cfg.AITimeout > 2*time.Minute || cfg.AIPerMinute < 1 ||
 		cfg.AIPerDay < 1 || cfg.AIRetries < 0 || cfg.AIRetries > 1 {
-		log.Print("AI generation disabled: incomplete or invalid server configuration")
+		slog.Warn("AI generation disabled: incomplete or invalid server configuration")
 		return nil
 	}
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{
+		Timeout:       cfg.AITimeout + 10*time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	var provider ai.Provider
 	switch cfg.AIProvider {
 	case "openai":
@@ -33,7 +36,7 @@ func contentAI(cfg *config.Config, pool *pgxpool.Pool) *ai.Engine {
 	case "gemini":
 		provider = ai.Gemini{Key: cfg.AIKey, Model: cfg.AIModel, Client: client}
 	default:
-		log.Print("AI generation disabled: unsupported provider")
+		slog.Warn("AI generation disabled: unsupported provider", "provider", cfg.AIProvider)
 		return nil
 	}
 	return &ai.Engine{

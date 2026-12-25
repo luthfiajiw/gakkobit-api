@@ -49,44 +49,60 @@ func (s *service) RefreshAccessToken(ctx context.Context, req TokenRequest) (*Re
 		return nil, fmt.Errorf("%w: %v", utils.ErrInvalidRefreshToken, err)
 	}
 
-	session, err := s.authRepo.GetSession(ctx, req.Token)
-	if err != nil {
-		if errors.Is(err, utils.ErrSessionNotFound) {
-			return nil, utils.ErrSessionBlocked
+	var res *RefreshTokenResponse
+	rotate := func(authRepo Repository) error {
+		session, err := authRepo.GetSession(ctx, req.Token)
+		if err != nil {
+			if errors.Is(err, utils.ErrSessionNotFound) {
+				return utils.ErrSessionBlocked
+			}
+			return err
 		}
+
+		if time.Now().After(session.ExpiresAt) {
+			return utils.ErrSessionExpired
+		}
+
+		accessToken, accessPayload, err := utils.CreateToken(session.ID, session.UserID, refreshPayload.Email, s.cfg.AccessTokenDuration, s.cfg.JWTSecretKey)
+		if err != nil {
+			return fmt.Errorf("failed to create access token: %w", err)
+		}
+
+		newRefreshToken, newRefreshPayload, err := utils.CreateToken(session.ID, session.UserID, refreshPayload.Email, s.cfg.RefreshTokenDuration, s.cfg.JWTRefreshSecretKey)
+		if err != nil {
+			return fmt.Errorf("failed to create refresh token: %w", err)
+		}
+
+		if err := authRepo.UpdateRefreshToken(ctx, session.ID, newRefreshToken); err != nil {
+			return err
+		}
+
+		res = &RefreshTokenResponse{
+			Success: true,
+			Message: "sucessful",
+			Data: AuthSession{
+				ID:                    session.ID,
+				AccessToken:           accessToken,
+				AccessTokenExpiresAt:  accessPayload.ExpiresAt.Time,
+				RefreshToken:          newRefreshToken,
+				RefreshTokenExpiresAt: newRefreshPayload.ExpiresAt.Time,
+			},
+		}
+		return nil
+	}
+
+	if s.tx != nil {
+		if err := s.tx.Exec(ctx, func(tx pgx.Tx) error {
+			return rotate(s.authRepo.UseTx(tx))
+		}); err != nil {
+			return nil, err
+		}
+		return res, nil
+	}
+	if err := rotate(s.authRepo); err != nil {
 		return nil, err
 	}
-
-	if time.Now().After(session.ExpiresAt) {
-		return nil, utils.ErrSessionExpired
-	}
-
-	accessToken, accessPayload, err := utils.CreateToken(session.ID, session.UserID, refreshPayload.Email, s.cfg.AccessTokenDuration, s.cfg.JWTSecretKey)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create access token: %w", err)
-	}
-
-	newRefreshToken, newRefreshPayload, err := utils.CreateToken(session.ID, session.UserID, refreshPayload.Email, s.cfg.RefreshTokenDuration, s.cfg.JWTRefreshSecretKey)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create refresh token: %w", err)
-	}
-
-	err = s.authRepo.UpdateRefreshToken(ctx, session.ID, newRefreshToken)
-	if err != nil {
-		return nil, err
-	}
-
-	return &RefreshTokenResponse{
-		Success: true,
-		Message: "sucessful",
-		Data: AuthSession{
-			ID:                    session.ID,
-			AccessToken:           accessToken,
-			AccessTokenExpiresAt:  accessPayload.ExpiresAt.Time,
-			RefreshToken:          newRefreshToken,
-			RefreshTokenExpiresAt: newRefreshPayload.ExpiresAt.Time,
-		},
-	}, nil
+	return res, nil
 }
 
 // Register implements [Service].
@@ -97,23 +113,12 @@ func (s *service) Register(ctx context.Context, req RegisterRequest) error {
 	}
 	req.Password = hashPassword
 
-	err = s.tx.Exec(ctx, func(tx pgx.Tx) error {
-		_, err := s.userRepo.UseTx(tx).Create(ctx, user.UserParams{
-			DisplayName:     req.DisplayName,
-			Email:           req.Email,
-			Password:        req.Password,
-			ConfirmPassword: req.ConfirmPassword,
-		})
-		if err != nil {
-			return err
-		}
-
-		return nil
+	_, err = s.userRepo.Create(ctx, user.UserParams{
+		DisplayName: req.DisplayName,
+		Email:       req.Email,
+		Password:    req.Password,
 	})
-	if err != nil {
-		return err
-	}
-	return nil
+	return err
 }
 
 // SignIn implements [Service].

@@ -103,7 +103,8 @@ func (r *dbRepository) GetSession(ctx context.Context, refreshToken string) (Use
 	sql := `
 		SELECT id, user_id, refresh_token, user_agent, client_ip, expires_at
 		FROM user_sessions
-		WHERE refresh_token = $1 AND is_blocked = false;
+		WHERE refresh_token = $1 AND is_blocked = false
+		FOR UPDATE;
 	`
 	row := r.q.QueryRow(ctx, sql, refreshToken)
 

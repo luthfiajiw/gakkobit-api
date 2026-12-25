@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"strings"
 	"time"
 
@@ -314,15 +315,46 @@ func (r *mistakesRepository) GetLessonQuestionLevel(ctx context.Context, questio
 	return code, err
 }
 
-func (r *mistakesRepository) lookupMediaURL(ctx context.Context, storage listening.MediaStorage, id *uuid.UUID) string {
-	if id == nil || storage == nil {
+func (r *mistakesRepository) lookupMediaURLs(ctx context.Context, storage listening.MediaStorage, ids []*uuid.UUID) map[uuid.UUID]string {
+	urls := make(map[uuid.UUID]string)
+	if storage == nil {
+		return urls
+	}
+	unique := make([]string, 0, len(ids))
+	seen := make(map[uuid.UUID]struct{}, len(ids))
+	for _, id := range ids {
+		if id == nil || *id == uuid.Nil {
+			continue
+		}
+		if _, ok := seen[*id]; ok {
+			continue
+		}
+		seen[*id] = struct{}{}
+		unique = append(unique, id.String())
+	}
+	if len(unique) == 0 {
+		return urls
+	}
+	rows, err := r.q.Query(ctx, `SELECT id, bucket, object_path FROM public.listening_media WHERE id = ANY($1::uuid[])`, unique)
+	if err != nil {
+		return urls
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var bucket, path string
+		if err := rows.Scan(&id, &bucket, &path); err == nil {
+			urls[id] = storage.PublicURL(bucket, path)
+		}
+	}
+	return urls
+}
+
+func mediaURLFromMap(urls map[uuid.UUID]string, id *uuid.UUID) string {
+	if id == nil {
 		return ""
 	}
-	var bucket, path string
-	if err := r.q.QueryRow(ctx, `SELECT bucket, object_path FROM public.listening_media WHERE id = $1`, *id).Scan(&bucket, &path); err != nil {
-		return ""
-	}
-	return storage.PublicURL(bucket, path)
+	return urls[*id]
 }
 
 func (r *mistakesRepository) ResolveSourcePayload(ctx context.Context, item StoredMistakeItem, storage listening.MediaStorage) (ResolvedSourcePayload, bool, error) {
@@ -369,14 +401,36 @@ func (r *mistakesRepository) resolveJLPTQuestion(ctx context.Context, itemKey st
 		return ResolvedSourcePayload{}, false, err
 	}
 
+	var storedOpts []StoredOption
+	if len(optsRaw) > 0 {
+		_ = json.Unmarshal(optsRaw, &storedOpts)
+	}
+
+	var sgTitle, sgHTML string
+	var sgImgID, sgAudioID *uuid.UUID
+	var hasSG bool
+	if sgID != nil {
+		if err := r.q.QueryRow(ctx, `SELECT title, content_html, image_media_id, audio_media_id FROM public.jlpt_stimulus_groups WHERE id = $1`, *sgID).
+			Scan(&sgTitle, &sgHTML, &sgImgID, &sgAudioID); err == nil {
+			hasSG = true
+		}
+	}
+
+	mediaIDs := make([]*uuid.UUID, 0, 4+len(storedOpts)*2)
+	mediaIDs = append(mediaIDs, audioID, imageID, sgImgID, sgAudioID)
+	for i := range storedOpts {
+		mediaIDs = append(mediaIDs, storedOpts[i].ImageMediaID, storedOpts[i].AudioMediaID)
+	}
+	mediaURLs := r.lookupMediaURLs(ctx, storage, mediaIDs)
+
 	out := ResolvedSourcePayload{
 		PromptText:      promptText,
 		PromptHTML:      promptHTML,
 		CorrectIndex:    correctIdx,
 		ExplanationHTML: explHTML,
-		AudioURL:        r.lookupMediaURL(ctx, storage, audioID),
-		ImageURL:        r.lookupMediaURL(ctx, storage, imageID),
-		Options:         []MistakeReviewOption{},
+		AudioURL:        mediaURLFromMap(mediaURLs, audioID),
+		ImageURL:        mediaURLFromMap(mediaURLs, imageID),
+		Options:         make([]MistakeReviewOption, 0, len(storedOpts)),
 		AudioScript:     []listening.ScriptTurn{},
 	}
 	if pkgTitle != nil {
@@ -388,32 +442,23 @@ func (r *mistakesRepository) resolveJLPTQuestion(ctx context.Context, itemKey st
 			out.NarabekaeSlots = &ns
 		}
 	}
-	var storedOpts []StoredOption
-	if len(optsRaw) > 0 {
-		_ = json.Unmarshal(optsRaw, &storedOpts)
-	}
 	for _, o := range storedOpts {
 		out.Options = append(out.Options, MistakeReviewOption{
 			Index:    o.Index,
 			Label:    o.Label,
-			ImageURL: r.lookupMediaURL(ctx, storage, o.ImageMediaID),
-			AudioURL: r.lookupMediaURL(ctx, storage, o.AudioMediaID),
+			ImageURL: mediaURLFromMap(mediaURLs, o.ImageMediaID),
+			AudioURL: mediaURLFromMap(mediaURLs, o.AudioMediaID),
 		})
 	}
 	if len(scriptRaw) > 0 {
 		_ = json.Unmarshal(scriptRaw, &out.AudioScript)
 	}
-	if sgID != nil {
-		var sgTitle, sgHTML string
-		var sgImgID, sgAudioID *uuid.UUID
-		if err := r.q.QueryRow(ctx, `SELECT title, content_html, image_media_id, audio_media_id FROM public.jlpt_stimulus_groups WHERE id = $1`, *sgID).
-			Scan(&sgTitle, &sgHTML, &sgImgID, &sgAudioID); err == nil {
-			out.StimulusTitle = sgTitle
-			out.StimulusHTML = sgHTML
-			out.StimulusImageURL = r.lookupMediaURL(ctx, storage, sgImgID)
-			if out.AudioURL == "" {
-				out.AudioURL = r.lookupMediaURL(ctx, storage, sgAudioID)
-			}
+	if hasSG {
+		out.StimulusTitle = sgTitle
+		out.StimulusHTML = sgHTML
+		out.StimulusImageURL = mediaURLFromMap(mediaURLs, sgImgID)
+		if out.AudioURL == "" {
+			out.AudioURL = mediaURLFromMap(mediaURLs, sgAudioID)
 		}
 	}
 	return out, true, nil
@@ -480,7 +525,7 @@ func (r *mistakesRepository) resolveLessonQuestion(ctx context.Context, itemKey 
 		AudioScript:  []listening.ScriptTurn{},
 	}
 	if stimText != nil && *stimText != "" {
-		out.StimulusHTML = "<p>" + *stimText + "</p>"
+		out.StimulusHTML = "<p>" + html.EscapeString(*stimText) + "</p>"
 	}
 	if expl != nil {
 		out.ExplanationHTML = *expl
@@ -511,26 +556,33 @@ func (r *mistakesRepository) resolveListeningItem(ctx context.Context, itemKey s
 		return ResolvedSourcePayload{}, false, err
 	}
 
-	out := ResolvedSourcePayload{
-		PromptText:      promptText,
-		SourceTitle:     setTitle,
-		AudioURL:        r.lookupMediaURL(ctx, storage, audioID),
-		ImageURL:        r.lookupMediaURL(ctx, storage, imgID),
-		CorrectIndex:    correctIdx,
-		ExplanationHTML: explHTML,
-		Options:         []MistakeReviewOption{},
-		AudioScript:     []listening.ScriptTurn{},
-	}
 	var storedOpts []listening.StoredOption
 	if len(optsRaw) > 0 {
 		_ = json.Unmarshal(optsRaw, &storedOpts)
+	}
+	mediaIDs := make([]*uuid.UUID, 0, 2+len(storedOpts)*2)
+	mediaIDs = append(mediaIDs, audioID, imgID)
+	for i := range storedOpts {
+		mediaIDs = append(mediaIDs, storedOpts[i].ImageMediaID, storedOpts[i].AudioMediaID)
+	}
+	mediaURLs := r.lookupMediaURLs(ctx, storage, mediaIDs)
+
+	out := ResolvedSourcePayload{
+		PromptText:      promptText,
+		SourceTitle:     setTitle,
+		AudioURL:        mediaURLFromMap(mediaURLs, audioID),
+		ImageURL:        mediaURLFromMap(mediaURLs, imgID),
+		CorrectIndex:    correctIdx,
+		ExplanationHTML: explHTML,
+		Options:         make([]MistakeReviewOption, 0, len(storedOpts)),
+		AudioScript:     []listening.ScriptTurn{},
 	}
 	for _, o := range storedOpts {
 		out.Options = append(out.Options, MistakeReviewOption{
 			Index:    o.Index,
 			Label:    o.Label,
-			ImageURL: r.lookupMediaURL(ctx, storage, o.ImageMediaID),
-			AudioURL: r.lookupMediaURL(ctx, storage, o.AudioMediaID),
+			ImageURL: mediaURLFromMap(mediaURLs, o.ImageMediaID),
+			AudioURL: mediaURLFromMap(mediaURLs, o.AudioMediaID),
 		})
 	}
 	if len(scriptRaw) > 0 {
@@ -575,7 +627,7 @@ func (r *mistakesRepository) resolveReadingQuestion(ctx context.Context, itemKey
 		PromptText:      promptText,
 		SourceTitle:     readingTitle,
 		StimulusTitle:   readingTitle,
-		StimulusHTML:    "<p>" + strings.ReplaceAll(bodyRaw, "\n", "<br>") + "</p>",
+		StimulusHTML:    "<p>" + strings.ReplaceAll(html.EscapeString(bodyRaw), "\n", "<br>") + "</p>",
 		Options:         opts,
 		CorrectIndex:    correctIdx,
 		ExplanationHTML: expl,
@@ -707,6 +759,10 @@ func (r *mistakesRepository) GetWeaknessRecommendations(ctx context.Context, use
 			}
 			recs = append(recs, rec)
 		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
 		rows.Close()
 	}
 
@@ -757,18 +813,47 @@ func (r *mistakesRepository) GetWeaknessRecommendations(ctx context.Context, use
 			kr.rec.SRSSourceTitle = fmt.Sprintf("Kanji %s — Set %d", kr.rec.Level, kr.setNum)
 			kRows = append(kRows, kr)
 		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
 		rows.Close()
 
-		for _, kr := range kRows {
-			var enrolled bool
-			_ = r.q.QueryRow(ctx, `
-				SELECT EXISTS(
-					SELECT 1 FROM public.srs_enrollments
-					WHERE user_id = $1 AND source_type = 'kanji_set' AND source_id = $2
-				)
-			`, userID, kr.rec.SRSSourceID).Scan(&enrolled)
-			kr.rec.SRSEnrolled = enrolled
-			recs = append(recs, kr.rec)
+		if len(kRows) > 0 {
+			setIDs := make([]string, 0, len(kRows))
+			seenSet := make(map[uuid.UUID]struct{}, len(kRows))
+			for _, kr := range kRows {
+				if _, ok := seenSet[kr.rec.SRSSourceID]; !ok {
+					seenSet[kr.rec.SRSSourceID] = struct{}{}
+					setIDs = append(setIDs, kr.rec.SRSSourceID.String())
+				}
+			}
+			enrolledSet := make(map[uuid.UUID]bool, len(setIDs))
+			enrollRows, err := r.q.Query(ctx, `
+				SELECT source_id FROM public.srs_enrollments
+				WHERE user_id = $1 AND source_type = 'kanji_set' AND source_id = ANY($2::uuid[])
+			`, userID, setIDs)
+			if err != nil {
+				return nil, err
+			}
+			for enrollRows.Next() {
+				var sid uuid.UUID
+				if err := enrollRows.Scan(&sid); err != nil {
+					enrollRows.Close()
+					return nil, err
+				}
+				enrolledSet[sid] = true
+			}
+			if err := enrollRows.Err(); err != nil {
+				enrollRows.Close()
+				return nil, err
+			}
+			enrollRows.Close()
+
+			for _, kr := range kRows {
+				kr.rec.SRSEnrolled = enrolledSet[kr.rec.SRSSourceID]
+				recs = append(recs, kr.rec)
+			}
 		}
 	}
 
@@ -810,6 +895,10 @@ func (r *mistakesRepository) GetWeaknessRecommendations(ctx context.Context, use
 				return nil, err
 			}
 			recs = append(recs, rec)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
 		}
 		rows.Close()
 	}

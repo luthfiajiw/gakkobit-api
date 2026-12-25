@@ -36,12 +36,14 @@ func CreateToken(tokenID uuid.UUID, userID uuid.UUID, email string, duration tim
 }
 
 func VerifyToken(token string, secretKey string) (*JWTPayload, error) {
-	parsedToken, err := jwt.ParseWithClaims(token, &JWTPayload{}, func(t *jwt.Token) (interface{}, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
-		}
-		return []byte(secretKey), nil
-	})
+	parsedToken, err := jwt.ParseWithClaims(
+		token,
+		&JWTPayload{},
+		func(t *jwt.Token) (any, error) {
+			return []byte(secretKey), nil
+		},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+	)
 
 	if err != nil {
 		return nil, err

@@ -30,7 +30,11 @@ func (f GoogleVerifierFunc) Verify(ctx context.Context, idToken string) (string,
 	return f(ctx, idToken)
 }
 
-var ErrInvalidPreferences = errors.New("preferensi belajar tidak valid")
+var (
+	ErrInvalidPreferences = errors.New("preferensi belajar tidak valid")
+	ErrInvalidProfile     = errors.New("data profil tidak valid")
+	ErrWeakPassword       = errors.New("kata sandi baru minimal 8 karakter")
+)
 
 type Service interface {
 	GetProfile(ctx context.Context, userID uuid.UUID, currentSessionID uuid.UUID) (ProfileData, error)
@@ -67,10 +71,10 @@ func (s *service) GetProfile(ctx context.Context, userID uuid.UUID, currentSessi
 func (s *service) UpdateProfile(ctx context.Context, userID uuid.UUID, req UpdateProfileRequest) (User, error) {
 	trimmedName := strings.TrimSpace(req.DisplayName)
 	if trimmedName == "" {
-		return User{}, errors.New("nama tampilan tidak boleh kosong")
+		return User{}, fmt.Errorf("%w: nama tampilan tidak boleh kosong", ErrInvalidProfile)
 	}
 	if len(trimmedName) > 120 {
-		return User{}, errors.New("nama tampilan maksimal 120 karakter")
+		return User{}, fmt.Errorf("%w: nama tampilan maksimal 120 karakter", ErrInvalidProfile)
 	}
 
 	return s.repo.UpdateProfile(ctx, userID, trimmedName, req.AvatarURL)
@@ -159,7 +163,7 @@ func (s *service) UpdatePreferences(ctx context.Context, userID uuid.UUID, req U
 
 func (s *service) ChangePassword(ctx context.Context, userID uuid.UUID, req ChangePasswordRequest) error {
 	if len(req.NewPassword) < 8 {
-		return errors.New("kata sandi baru minimal 8 karakter")
+		return ErrWeakPassword
 	}
 	if req.NewPassword != req.ConfirmPassword {
 		return utils.ErrPasswordNotMatch
@@ -193,46 +197,63 @@ func (s *service) RequestLinkGoogleCode(ctx context.Context, userID uuid.UUID) e
 		return utils.ErrMailerDisabled
 	}
 
-	alreadyLinked, err := s.repo.HasIdentity(ctx, userID, "google")
-	if err != nil {
-		return err
-	}
-	if alreadyLinked {
-		return utils.ErrGoogleAlreadyLinked
-	}
-
-	user, err := s.repo.FindBy(ctx, FindUserParam{ID: userID})
-	if err != nil {
-		return err
-	}
-
-	// Check 60s cooldown from latest request
-	latest, err := s.repo.LatestEmailVerification(ctx, userID, "link_google")
-	if err != nil {
-		return err
-	}
-	if latest != nil && time.Since(latest.CreatedAt) < 60*time.Second {
-		return utils.ErrVerificationRateLimited
-	}
-
-	// Check hourly rate limit: max 5 requests per hour
-	hourlyCount, err := s.repo.CountRecentEmailVerifications(ctx, userID, "link_google", time.Now().Add(-1*time.Hour))
-	if err != nil {
-		return err
-	}
-	if hourlyCount >= 5 {
-		return utils.ErrVerificationRateLimited
-	}
-
 	code, err := generateOTP()
 	if err != nil {
 		return fmt.Errorf("gagal membuat kode verifikasi: %w", err)
 	}
-
 	codeHash := hashSecret(code)
 	expiresAt := time.Now().Add(10 * time.Minute)
 
-	_, err = s.repo.CreateEmailVerification(ctx, userID, "link_google", codeHash, expiresAt)
+	// Run rate-limit checks and OTP insertion atomically inside a transaction,
+	// while keeping SMTP network I/O outside the DB transaction.
+	var userEmail string
+	createOTP := func(repo Repository) error {
+		alreadyLinked, err := repo.HasIdentity(ctx, userID, "google")
+		if err != nil {
+			return err
+		}
+		if alreadyLinked {
+			return utils.ErrGoogleAlreadyLinked
+		}
+
+		u, err := repo.FindBy(ctx, FindUserParam{ID: userID})
+		if err != nil {
+			return err
+		}
+		userEmail = u.Email
+
+		// Check 60s cooldown from latest request
+		latest, err := repo.LatestEmailVerification(ctx, userID, "link_google")
+		if err != nil {
+			return err
+		}
+		if latest != nil && time.Since(latest.CreatedAt) < 60*time.Second {
+			return utils.ErrVerificationRateLimited
+		}
+
+		// Check hourly rate limit: max 5 requests per hour
+		hourlyCount, err := repo.CountRecentEmailVerifications(ctx, userID, "link_google", time.Now().Add(-1*time.Hour))
+		if err != nil {
+			return err
+		}
+		if hourlyCount >= 5 {
+			return utils.ErrVerificationRateLimited
+		}
+
+		_, err = repo.CreateEmailVerification(ctx, userID, "link_google", codeHash, expiresAt)
+		return err
+	}
+
+	if s.tx != nil {
+		err = s.tx.Exec(ctx, func(tx pgx.Tx) error {
+			if _, lockErr := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':link_google', 51))`, userID); lockErr != nil {
+				return lockErr
+			}
+			return createOTP(s.repo.UseTx(tx))
+		})
+	} else {
+		err = createOTP(s.repo)
+	}
 	if err != nil {
 		return err
 	}
@@ -264,7 +285,7 @@ func (s *service) RequestLinkGoogleCode(ctx context.Context, userID uuid.UUID) e
 		})
 	}
 
-	return s.mailer.SendWithAttachments(ctx, user.Email, subject, textBody, htmlBody, attachments)
+	return s.mailer.SendWithAttachments(ctx, userEmail, subject, textBody, htmlBody, attachments)
 }
 
 func (s *service) VerifyLinkGoogleCode(ctx context.Context, userID uuid.UUID, req VerifyLinkGoogleCodeRequest) (string, error) {
@@ -401,16 +422,7 @@ func (s *service) UnlinkGoogle(ctx context.Context, userID uuid.UUID, req Unlink
 		return utils.ErrGoogleNotLinked
 	}
 
-	unlinkOp := func(r Repository) error {
-		return r.DeleteIdentity(ctx, userID, "google")
-	}
-
-	if s.tx != nil {
-		return s.tx.Exec(ctx, func(tx pgx.Tx) error {
-			return unlinkOp(s.repo.UseTx(tx))
-		})
-	}
-	return unlinkOp(s.repo)
+	return s.repo.DeleteIdentity(ctx, userID, "google")
 }
 
 func (s *service) RevokeOtherSessions(ctx context.Context, userID uuid.UUID, currentSessionID uuid.UUID) error {

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"nihon-no-hikari-api/pkg/utils"
@@ -20,24 +19,110 @@ type correction struct {
 	CreatedAt     time.Time `json:"created_at"`
 }
 
-func (s *Service) requestCorrection(c fiber.Ctx, id uuid.UUID) error {
-	var input struct {
-		Recipient string `json:"recipient_name"`
+type pendingCorrection struct {
+	RequestID     uuid.UUID
+	UserID        uuid.UUID
+	RequestedName string
+}
+
+func validReason(reason string) bool { return strings.TrimSpace(reason) != "" && len(reason) <= 1000 }
+
+func (s *Service) Verify(ctx context.Context, code string) (Verification, error) {
+	normalized := strings.ToUpper(strings.TrimSpace(code))
+	if !validCode.MatchString(normalized) {
+		return Verification{}, errInvalid
 	}
-	if c.Bind().Body(&input) != nil {
-		return reply(c, 400, nil, errInvalid)
+	return s.repo.verification(ctx, normalized)
+}
+
+func (s *Service) List(ctx context.Context, user uuid.UUID) ([]Document, error) {
+	return s.repo.list(ctx, user)
+}
+
+func (s *Service) Available(ctx context.Context, user uuid.UUID) ([]AvailableCourse, error) {
+	return s.repo.available(ctx, user)
+}
+
+func (s *Service) GetOwned(ctx context.Context, user, id uuid.UUID) (Document, error) {
+	return s.repo.owned(ctx, user, id)
+}
+
+func (s *Service) Retry(ctx context.Context, user, id uuid.UUID) (Document, error) {
+	if !s.enabled {
+		return Document{}, errDisabled
 	}
-	name, err := recipientName(input.Recipient)
+	return s.repo.retry(ctx, user, id)
+}
+
+func (s *Service) GetEligibility(ctx context.Context, user, courseID uuid.UUID) (Eligibility, error) {
+	if err := s.repo.refreshCompletion(ctx, user, courseID); err != nil {
+		return Eligibility{}, err
+	}
+	return s.repo.eligibility(ctx, user, courseID)
+}
+
+func (s *Service) RequestCorrection(ctx context.Context, user, id uuid.UUID, recipient string) (uuid.UUID, error) {
+	name, err := recipientName(recipient)
 	if err != nil {
-		return reply(c, 400, nil, err)
+		return uuid.Nil, err
 	}
-	request, err := s.repo.requestCorrection(c.Context(), owner(c), id, name)
-	return reply(c, 201, request, err)
+	return s.repo.requestCorrection(ctx, user, id, name)
+}
+
+func (s *Service) AdminList(ctx context.Context, p utils.PaginationParams) ([]Document, int, error) {
+	return s.repo.adminList(ctx, p)
+}
+
+func (s *Service) Corrections(ctx context.Context, p utils.PaginationParams) ([]correction, error) {
+	return s.repo.corrections(ctx, p)
+}
+
+func (s *Service) Revoke(ctx context.Context, admin, id uuid.UUID, reason string) error {
+	if !validReason(reason) {
+		return errInvalid
+	}
+	return s.repo.revoke(ctx, admin, id, reason)
+}
+
+func (s *Service) Reissue(ctx context.Context, admin, id uuid.UUID, reason string) (Document, error) {
+	if !s.enabled {
+		return Document{}, errDisabled
+	}
+	if !validReason(reason) {
+		return Document{}, errInvalid
+	}
+	var result Document
+	err := s.tx.WithinTx(ctx, func(ctx context.Context) error {
+		req, err := s.repo.lockPendingCorrection(ctx, id)
+		if err != nil {
+			return err
+		}
+		original, err := s.repo.owned(ctx, req.UserID, id)
+		if err != nil {
+			return err
+		}
+		if original.Status != "issued" {
+			return errConflict
+		}
+		original.Recipient = req.RequestedName
+		result, err = insertWithCode(ctx, s.repo, req.UserID, original, &id)
+		if err != nil {
+			return err
+		}
+		if err := s.repo.approveCorrection(ctx, req.RequestID); err != nil {
+			return err
+		}
+		return s.repo.recordAudit(ctx, id, admin, "reissue", strings.TrimSpace(reason))
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = errConflict
+	}
+	return result, err
 }
 
 func (r Repository) requestCorrection(ctx context.Context, user, id uuid.UUID, name string) (uuid.UUID, error) {
 	var request uuid.UUID
-	err := r.q.QueryRow(ctx, `
+	err := r.querier(ctx).QueryRow(ctx, `
         INSERT INTO certificate_corrections(certificate_id,requested_name)
         SELECT id,$3 FROM course_certificates WHERE id=$1 AND user_id=$2 AND status='issued'
         ON CONFLICT (certificate_id) WHERE status='pending'
@@ -47,18 +132,13 @@ func (r Repository) requestCorrection(ctx context.Context, user, id uuid.UUID, n
 	return request, err
 }
 
-func (s *Service) adminList(c fiber.Ctx) error {
-	items, total, err := s.repo.adminList(c.Context(), utils.ParsePaginationParams(c))
-	return reply(c, 200, fiber.Map{"items": items, "total": total}, err)
-}
-
 func (r Repository) adminList(ctx context.Context, p utils.PaginationParams) ([]Document, int, error) {
 	const filter = " WHERE (certificate_code ILIKE '%'||$1||'%' OR course_title ILIKE '%'||$1||'%')"
 	var total int
-	if err := r.q.QueryRow(ctx, "SELECT count(*) FROM course_certificates"+filter, p.Search).Scan(&total); err != nil {
+	if err := r.querier(ctx).QueryRow(ctx, "SELECT count(*) FROM course_certificates"+filter, p.Search).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := r.q.Query(ctx, "SELECT "+documentColumns+" FROM course_certificates"+filter+" ORDER BY created_at DESC LIMIT $2 OFFSET $3", p.Search, p.Limit, p.Offset())
+	rows, err := r.querier(ctx).Query(ctx, "SELECT "+documentColumns+" FROM course_certificates"+filter+" ORDER BY created_at DESC LIMIT $2 OFFSET $3", p.Search, p.Limit, p.Offset())
 	if err != nil {
 		return nil, 0, err
 	}
@@ -74,13 +154,8 @@ func (r Repository) adminList(ctx context.Context, p utils.PaginationParams) ([]
 	return items, total, rows.Err()
 }
 
-func (s *Service) corrections(c fiber.Ctx) error {
-	items, err := s.repo.corrections(c.Context(), utils.ParsePaginationParams(c))
-	return reply(c, 200, items, err)
-}
-
 func (r Repository) corrections(ctx context.Context, p utils.PaginationParams) ([]correction, error) {
-	rows, err := r.q.Query(ctx, `
+	rows, err := r.querier(ctx).Query(ctx, `
         SELECT id,certificate_id,requested_name,status,created_at FROM certificate_corrections
         WHERE status='pending' AND requested_name ILIKE '%'||$1||'%'
         ORDER BY created_at DESC LIMIT $2 OFFSET $3
@@ -100,25 +175,9 @@ func (r Repository) corrections(ctx context.Context, p utils.PaginationParams) (
 	return items, rows.Err()
 }
 
-func (s *Service) revoke(c fiber.Ctx, id uuid.UUID) error {
-	var input struct {
-		Reason string `json:"reason"`
-	}
-	if c.Bind().Body(&input) != nil || !validReason(input.Reason) {
-		return reply(c, 400, nil, errInvalid)
-	}
-	err := s.tx.Exec(c.Context(), func(tx pgx.Tx) error {
-		r := s.repo.UseTx(tx)
-		return r.revoke(c.Context(), owner(c), id, input.Reason)
-	})
-	return reply(c, 200, nil, err)
-}
-
-func validReason(reason string) bool { return strings.TrimSpace(reason) != "" && len(reason) <= 1000 }
-
 func (r Repository) revoke(ctx context.Context, admin, id uuid.UUID, reason string) error {
 	var ignored int
-	return r.q.QueryRow(ctx, `
+	return r.querier(ctx).QueryRow(ctx, `
         WITH updated AS (
             UPDATE course_certificates SET status='revoked' WHERE id=$1 AND status='issued' RETURNING id
         )
@@ -127,51 +186,25 @@ func (r Repository) revoke(ctx context.Context, admin, id uuid.UUID, reason stri
     `, id, admin, strings.TrimSpace(reason)).Scan(&ignored)
 }
 
-func (s *Service) reissue(c fiber.Ctx, id uuid.UUID) error {
-	if !s.enabled {
-		return reply(c, 503, nil, errDisabled)
-	}
-	var input struct {
-		Reason string `json:"reason"`
-	}
-	if c.Bind().Body(&input) != nil || !validReason(input.Reason) {
-		return reply(c, 400, nil, errInvalid)
-	}
-	var result Document
-	err := s.tx.Exec(c.Context(), func(tx pgx.Tx) error {
-		r := s.repo.UseTx(tx)
-		var request, user uuid.UUID
-		var name string
-		if err := r.q.QueryRow(c.Context(), `
-            SELECT req.id,req.requested_name,cert.user_id FROM certificate_corrections req
-            JOIN course_certificates cert ON cert.id=req.certificate_id
-            WHERE cert.id=$1 AND cert.status='issued' AND req.status='pending'
-            FOR UPDATE OF req
-        `, id).Scan(&request, &name, &user); err != nil {
-			return err
-		}
-		original, err := r.owned(c.Context(), user, id)
-		if err != nil {
-			return err
-		}
-		if original.Status != "issued" {
-			return errConflict
-		}
-		original.Recipient = name
-		result, err = insertWithCode(c.Context(), r, user, original, &id)
-		if err != nil {
-			return err
-		}
-		if _, err = r.q.Exec(c.Context(), "UPDATE certificate_corrections SET status='approved' WHERE id=$1", request); err != nil {
-			return err
-		}
-		_, err = r.q.Exec(c.Context(), `
-            INSERT INTO certificate_audit(certificate_id,actor_id,action,reason) VALUES($1,$2,'reissue',$3)
-        `, id, owner(c), strings.TrimSpace(input.Reason))
-		return err
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = errConflict
-	}
-	return reply(c, 202, result, err)
+func (r Repository) lockPendingCorrection(ctx context.Context, certID uuid.UUID) (pendingCorrection, error) {
+	var pc pendingCorrection
+	err := r.querier(ctx).QueryRow(ctx, `
+        SELECT req.id,req.requested_name,cert.user_id FROM certificate_corrections req
+        JOIN course_certificates cert ON cert.id=req.certificate_id
+        WHERE cert.id=$1 AND cert.status='issued' AND req.status='pending'
+        FOR UPDATE OF req, cert
+    `, certID).Scan(&pc.RequestID, &pc.RequestedName, &pc.UserID)
+	return pc, err
+}
+
+func (r Repository) approveCorrection(ctx context.Context, requestID uuid.UUID) error {
+	_, err := r.querier(ctx).Exec(ctx, "UPDATE certificate_corrections SET status='approved' WHERE id=$1", requestID)
+	return err
+}
+
+func (r Repository) recordAudit(ctx context.Context, certID, actorID uuid.UUID, action, reason string) error {
+	_, err := r.querier(ctx).Exec(ctx, `
+        INSERT INTO certificate_audit(certificate_id,actor_id,action,reason) VALUES($1,$2,$3,$4)
+    `, certID, actorID, action, reason)
+	return err
 }

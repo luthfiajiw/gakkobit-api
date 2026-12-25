@@ -54,7 +54,11 @@ func RegisterAdmin(app *fiber.App, m middleware.Middleware, engine *Engine, jobs
 // @Failure 401,403,503 {object} ErrorResponse
 // @Router /admin/ai/jobs [get]
 func (q *JobQueue) listJobs(c fiber.Ctx) error {
-	jobs, err := q.list(c.Context(), c.Locals(utils.UserIDKey).(uuid.UUID))
+	user, ok := utils.GetUserID(c)
+	if !ok {
+		return respond(c, 401, "unauthorized", "sesi admin diperlukan")
+	}
+	jobs, err := q.list(c.Context(), user)
 	if err != nil {
 		return aiAdminFailure(c, err)
 	}
@@ -70,11 +74,15 @@ func (q *JobQueue) listJobs(c fiber.Ctx) error {
 // @Failure 400,401,403,404,503 {object} ErrorResponse
 // @Router /admin/ai/jobs/{id} [get]
 func (q *JobQueue) getJob(c fiber.Ctx) error {
+	user, ok := utils.GetUserID(c)
+	if !ok {
+		return respond(c, 401, "unauthorized", "sesi admin diperlukan")
+	}
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return respond(c, 400, "invalid_request", "ID pekerjaan tidak valid")
 	}
-	job, err := q.get(c.Context(), c.Locals(utils.UserIDKey).(uuid.UUID), id)
+	job, err := q.get(c.Context(), user, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return respond(c, 404, "not_found", "pekerjaan tidak ditemukan atau sudah kedaluwarsa")
 	}
@@ -93,11 +101,14 @@ func (q *JobQueue) getJob(c fiber.Ctx) error {
 // @Failure 400,401,403,409,503 {object} ErrorResponse
 // @Router /admin/ai/jobs/{id} [delete]
 func (q *JobQueue) deleteJob(c fiber.Ctx) error {
+	user, ok := utils.GetUserID(c)
+	if !ok {
+		return respond(c, 401, "unauthorized", "sesi admin diperlukan")
+	}
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return respond(c, 400, "invalid_request", "ID pekerjaan tidak valid")
 	}
-	user := c.Locals(utils.UserIDKey).(uuid.UUID)
 	tag, err := q.pool.Exec(c.Context(), `DELETE FROM ai_generation_jobs WHERE id = $1 AND user_id = $2
 		AND status <> 'running'`, id, user)
 	if err != nil {

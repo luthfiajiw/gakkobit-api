@@ -2,7 +2,7 @@ package user
 
 import (
 	"errors"
-	"fmt"
+	"log/slog"
 	"strings"
 
 	"nihon-no-hikari-api/pkg/middleware"
@@ -10,12 +10,12 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Handler struct {
 	pool       *pgxpool.Pool
+	adminRepo  AdminRepository
 	service    Service
 	middleware middleware.Middleware
 }
@@ -28,8 +28,13 @@ type Summary struct {
 }
 
 func NewHandler(pool *pgxpool.Pool, service Service, authMiddleware middleware.Middleware) *Handler {
+	var adminRepo AdminRepository
+	if pool != nil {
+		adminRepo = NewAdminRepository(pool)
+	}
 	return &Handler{
 		pool:       pool,
+		adminRepo:  adminRepo,
 		service:    service,
 		middleware: authMiddleware,
 	}
@@ -127,7 +132,11 @@ func (h *Handler) updateProfile(c fiber.Ctx) error {
 
 	updated, err := h.service.UpdateProfile(c.Context(), userID, req)
 	if err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		if errors.Is(err, ErrInvalidProfile) {
+			return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		}
+		slog.Error("update profile failed", "user_id", userID, "error", err)
+		return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal memperbarui profil"})
 	}
 
 	return c.JSON(fiber.Map{"success": true, "data": updated})
@@ -198,7 +207,18 @@ func (h *Handler) changePassword(c fiber.Ctx) error {
 	}
 
 	if err := h.service.ChangePassword(c.Context(), userID, req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		switch {
+		case errors.Is(err, ErrWeakPassword),
+			errors.Is(err, utils.ErrPasswordNotMatch),
+			errors.Is(err, utils.ErrCurrentPasswordRequired),
+			errors.Is(err, utils.ErrCurrentPasswordIncorrect):
+			return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		case errors.Is(err, utils.ErrUserNotFound):
+			return c.Status(fiber.StatusNotFound).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		default:
+			slog.Error("change password failed", "user_id", userID, "error", err)
+			return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal memperbarui kata sandi"})
+		}
 	}
 
 	return c.JSON(utils.SuccessRes{Success: true, Message: "kata sandi berhasil diperbarui"})
@@ -231,7 +251,8 @@ func (h *Handler) requestLinkGoogleCode(c fiber.Ctx) error {
 		case errors.Is(err, utils.ErrGoogleAlreadyLinked):
 			return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
 		default:
-			return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+			slog.Error("request link google code failed", "user_id", userID, "error", err)
+			return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal mengirim kode verifikasi"})
 		}
 	}
 
@@ -270,7 +291,8 @@ func (h *Handler) verifyLinkGoogleCode(c fiber.Ctx) error {
 		case errors.Is(err, utils.ErrInvalidVerificationCode):
 			return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
 		default:
-			return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+			slog.Error("verify link google code failed", "user_id", userID, "error", err)
+			return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal memverifikasi kode"})
 		}
 	}
 
@@ -307,7 +329,20 @@ func (h *Handler) linkGoogle(c fiber.Ctx) error {
 	}
 
 	if err := h.service.LinkGoogle(c.Context(), userID, req); err != nil {
-		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		switch {
+		case errors.Is(err, utils.ErrGoogleSignInDisabled):
+			return c.Status(fiber.StatusServiceUnavailable).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		case errors.Is(err, utils.ErrVerificationRequired),
+			errors.Is(err, utils.ErrVerificationTokenInvalid),
+			errors.Is(err, utils.ErrInvalidGoogleToken),
+			errors.Is(err, utils.ErrGoogleEmailNotVerified),
+			errors.Is(err, utils.ErrGoogleAlreadyLinked),
+			errors.Is(err, utils.ErrIdentityAlreadyLinked):
+			return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: err.Error()})
+		default:
+			slog.Error("link google failed", "user_id", userID, "error", err)
+			return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal menautkan akun Google"})
+		}
 	}
 
 	return c.JSON(utils.SuccessRes{Success: true, Message: "akun Google berhasil ditautkan"})
@@ -392,57 +427,16 @@ func (h *Handler) revokeOtherSessions(c fiber.Ctx) error {
 // @Failure 500 {object} utils.ErrorRes
 // @Router /admin/users [get]
 func (h *Handler) list(c fiber.Ctx) error {
+	if h.adminRepo == nil {
+		return c.Status(fiber.StatusServiceUnavailable).JSON(utils.ErrorRes{Success: false, Error: "layanan pengguna tidak tersedia"})
+	}
 	p := utils.ParsePaginationParams(c)
 	roleFilter := strings.TrimSpace(c.Query("role"))
 
-	var whereClauses []string
-	var args []any
-	argIndex := 1
-
-	if p.Search != "" {
-		whereClauses = append(whereClauses, fmt.Sprintf("(strpos(lower(display_name || ' ' || email), lower($%d)) > 0)", argIndex))
-		args = append(args, p.Search)
-		argIndex++
-	}
-	if roleFilter != "" && (roleFilter == string(RoleUser) || roleFilter == string(RoleAdmin)) {
-		whereClauses = append(whereClauses, fmt.Sprintf("role = $%d", argIndex))
-		args = append(args, roleFilter)
-		argIndex++
-	}
-
-	whereSQL := ""
-	if len(whereClauses) > 0 {
-		whereSQL = " WHERE " + strings.Join(whereClauses, " AND ")
-	}
-
-	query := "SELECT id, email, display_name, role, count(*) OVER() FROM users" + whereSQL + " ORDER BY created_at, id"
-	if p.Paginated {
-		query += fmt.Sprintf(" LIMIT %d OFFSET %d", p.Limit, p.Offset())
-	}
-
-	rows, err := h.pool.Query(c.Context(), query, args...)
+	users, total, err := h.adminRepo.ListUsers(c.Context(), p, roleFilter)
 	if err != nil {
+		slog.Error("admin list users failed", "error", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal mengambil daftar pengguna"})
-	}
-	defer rows.Close()
-
-	users := make([]Summary, 0)
-	var total int
-	for rows.Next() {
-		var item Summary
-		if err := rows.Scan(&item.ID, &item.Email, &item.DisplayName, &item.Role, &total); err != nil {
-			return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal membaca pengguna"})
-		}
-		users = append(users, item)
-	}
-	if rows.Err() != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal membaca pengguna"})
-	}
-	if len(users) == 0 && p.Paginated && p.Offset() > 0 {
-		countQuery := "SELECT count(*) FROM users" + whereSQL
-		if err := h.pool.QueryRow(c.Context(), countQuery, args...).Scan(&total); err != nil {
-			return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal mengambil daftar pengguna"})
-		}
 	}
 	meta := utils.BuildPaginationMeta(p, total)
 	return c.JSON(ListUsersResponse{Success: true, Data: users, Meta: &meta})
@@ -465,7 +459,10 @@ func (h *Handler) list(c fiber.Ctx) error {
 // @Failure 500 {object} utils.ErrorRes
 // @Router /admin/users/{userId}/role [patch]
 func (h *Handler) changeRole(c fiber.Ctx) error {
-	userID, err := uuid.Parse(c.Params("userId"))
+	if h.adminRepo == nil {
+		return c.Status(fiber.StatusServiceUnavailable).JSON(utils.ErrorRes{Success: false, Error: "layanan pengguna tidak tersedia"})
+	}
+	userID, err := utils.ParseUUIDParam(c, "userId")
 	if err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: "ID pengguna tidak valid"})
 	}
@@ -473,19 +470,18 @@ func (h *Handler) changeRole(c fiber.Ctx) error {
 	if err := c.Bind().Body(&request); err != nil || (request.Role != RoleUser && request.Role != RoleAdmin) {
 		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: "role harus User atau Admin"})
 	}
-	if userID == c.Locals(utils.UserIDKey) {
+	if actorID, ok := utils.GetUserID(c); ok && userID == actorID {
 		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{Success: false, Error: "role akun sendiri tidak dapat diubah"})
 	}
 
-	var user Summary
-	err = h.pool.QueryRow(c.Context(), `UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2 RETURNING id, email, display_name, role`, request.Role, userID).
-		Scan(&user.ID, &user.Email, &user.DisplayName, &user.Role)
-	if errors.Is(err, pgx.ErrNoRows) {
+	u, err := h.adminRepo.ChangeUserRole(c.Context(), userID, request.Role)
+	if errors.Is(err, utils.ErrUserNotFound) {
 		return c.Status(fiber.StatusNotFound).JSON(utils.ErrorRes{Success: false, Error: "pengguna tidak ditemukan"})
 	}
 	if err != nil {
+		slog.Error("admin change user role failed", "target_user_id", userID, "error", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{Success: false, Error: "gagal mengubah role"})
 	}
 	h.middleware.InvalidateUser(userID)
-	return c.JSON(fiber.Map{"success": true, "data": user})
+	return c.JSON(fiber.Map{"success": true, "data": u})
 }

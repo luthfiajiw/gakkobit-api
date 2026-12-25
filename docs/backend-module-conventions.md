@@ -35,7 +35,10 @@ other modules retain their existing model placement and handler/service/reposito
 patterns. Administrative capabilities extend the original domain service and
 repository through their content interfaces, without introducing an admin facade.
 
-Administrative transactions use `db.WithTx` and transaction-bound repositories.
+New modules and refactored transactions use context-propagated `db.TxManager`
+(`WithinTx` + `db.GetQuerier`, with `db.WithoutTx` for independent writes) as
+documented in [golang-architecture-rules.md](golang-architecture-rules.md).
+Legacy modules retain `db.WithTx` and `UseTx` during incremental migration.
 Keep the attempt transaction implementation intact. Draft storage continues to
 use `admin_drafts` and the resource keys `course`, `module`, `lesson`, and
 `question_set`; URL changes do not require a database migration.

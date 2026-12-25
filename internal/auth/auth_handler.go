@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"log/slog"
 
 	"nihon-no-hikari-api/pkg/middleware"
 	"nihon-no-hikari-api/pkg/utils"
@@ -76,13 +77,16 @@ func (h *Handler) register(c fiber.Ctx) error {
 
 	err := h.service.Register(c.Context(), req)
 	if err != nil {
-		message := err.Error()
 		if errors.Is(err, utils.ErrEmailAlreadyTaken) {
-			message = err.Error()
+			return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{
+				Success: false,
+				Error:   err.Error(),
+			})
 		}
-		return c.Status(fiber.StatusBadRequest).JSON(utils.ErrorRes{
+		slog.Error("register failed", "error", err)
+		return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{
 			Success: false,
-			Error:   message,
+			Error:   "gagal membuat akun baru",
 		})
 	}
 
@@ -127,9 +131,10 @@ func (h *Handler) signIn(c fiber.Ctx) error {
 				Error:   err.Error(),
 			})
 		}
+		slog.Error("signin failed", "error", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{
 			Success: false,
-			Error:   err.Error(),
+			Error:   "gagal memproses permintaan masuk",
 		})
 	}
 
@@ -174,12 +179,16 @@ func (h *Handler) google(c fiber.Ctx) error {
 			status = fiber.StatusServiceUnavailable
 		}
 		message := err.Error()
-		if status == fiber.StatusUnauthorized {
+		switch status {
+		case fiber.StatusUnauthorized:
 			// Do not leak verifier internals to the client.
 			message = utils.ErrInvalidGoogleToken.Error()
 			if errors.Is(err, utils.ErrGoogleEmailNotVerified) {
 				message = utils.ErrGoogleEmailNotVerified.Error()
 			}
+		case fiber.StatusInternalServerError:
+			slog.Error("google signin failed", "error", err)
+			message = "gagal memproses masuk dengan Google"
 		}
 		return c.Status(status).JSON(utils.ErrorRes{Success: false, Error: message})
 	}
@@ -230,9 +239,10 @@ func (h *Handler) token(c fiber.Ctx) error {
 			})
 		}
 
+		slog.Error("refresh access token failed", "error", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{
 			Success: false,
-			Error:   err.Error(),
+			Error:   "gagal memperbarui token akses",
 		})
 	}
 
@@ -272,9 +282,10 @@ func (h *Handler) signout(c fiber.Ctx) error {
 			})
 		}
 
+		slog.Error("signout failed", "error", err)
 		return c.Status(fiber.StatusInternalServerError).JSON(utils.ErrorRes{
 			Success: false,
-			Error:   err.Error(),
+			Error:   "gagal memproses permintaan keluar",
 		})
 	}
 

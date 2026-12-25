@@ -537,3 +537,58 @@ func TestRunServerStopsMultipleWorkersBeforeClosingDB(t *testing.T) {
 		t.Fatalf("expected both workers stopped before closeDB, got %d", dbClosedAfter)
 	}
 }
+
+func TestRunServerRecoversWorkerPanic(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	serverStopped := make(chan struct{})
+	restarted := make(chan struct{})
+	var runs int
+	var mu sync.Mutex
+
+	runErrCh := make(chan error, 1)
+	go func() {
+		runErrCh <- runServer(ctx, serverLifecycle{
+			shutdownTimeout:   2 * time.Second,
+			workerRestartWait: 10 * time.Millisecond,
+			start: func() error {
+				<-serverStopped
+				return nil
+			},
+			shutdown: func(context.Context) error {
+				close(serverStopped)
+				return nil
+			},
+			runWorkers: []func(context.Context){
+				func(wctx context.Context) {
+					mu.Lock()
+					runs++
+					attempt := runs
+					mu.Unlock()
+					if attempt == 1 {
+						panic("simulated worker crash")
+					}
+					close(restarted)
+					<-wctx.Done()
+				},
+			},
+		})
+	}()
+
+	select {
+	case <-restarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("panicking worker was not recovered and restarted")
+	}
+
+	cancel()
+	select {
+	case err := <-runErrCh:
+		if err != nil {
+			t.Fatalf("runServer() error = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("runServer timed out after worker panic recovery")
+	}
+}

@@ -2,16 +2,21 @@ package achievement
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
-	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"nihon-no-hikari-api/pkg/utils"
+)
+
+var (
+	ErrInvalidTargets  = errors.New("isi empat target bertingkat dan alasan perubahan")
+	ErrTargetNotFound  = errors.New("pencapaian bertingkat tidak ditemukan")
+	ErrTargetOrder     = errors.New("target harus positif dan meningkat pada setiap tingkat")
 )
 
 func (r Repository) definitions(ctx context.Context) ([]definition, error) {
-	rows, err := r.q.Query(ctx, "SELECT code,targets FROM achievement_target_overrides")
+	rows, err := r.querier(ctx).Query(ctx, "SELECT code,targets FROM achievement_target_overrides")
 	if err != nil {
 		return nil, err
 	}
@@ -34,41 +39,45 @@ func (r Repository) definitions(ctx context.Context) ([]definition, error) {
 	return definitions, rows.Err()
 }
 
-func (s *Service) adminCatalog(c fiber.Ctx) error {
-	definitions, err := s.repo.definitions(c.Context())
+func (s *Service) AdminCatalog(ctx context.Context) ([]Achievement, error) {
+	definitions, err := s.repo.definitions(ctx)
 	if err != nil {
-		return response(c, nil, err)
+		return nil, err
 	}
-	items := []Achievement{}
+	items := make([]Achievement, 0, len(definitions))
 	for _, d := range definitions {
-		items = append(items, Achievement{Code: d.code, Name: d.name, Category: d.category, Icon: d.icon, Description: d.description, Targets: d.targets, Awards: []Award{}})
+		items = append(items, Achievement{
+			Code:        d.code,
+			Name:        d.name,
+			Category:    d.category,
+			Icon:        d.icon,
+			Description: d.description,
+			Targets:     d.targets,
+			Awards:      []Award{},
+		})
 	}
-	return response(c, items, nil)
+	return items, nil
 }
 
-func (s *Service) adminTargets(c fiber.Ctx) error {
-	var input struct {
-		Targets []int64 `json:"targets"`
-		Reason  string  `json:"reason"`
+func (s *Service) UpdateTargets(ctx context.Context, admin uuid.UUID, code string, targets []int64, reason string) error {
+	trimmedReason := strings.TrimSpace(reason)
+	if trimmedReason == "" || len(reason) > 1000 || len(targets) != 4 {
+		return ErrInvalidTargets
 	}
-	if c.Bind().Body(&input) != nil || strings.TrimSpace(input.Reason) == "" || len(input.Reason) > 1000 || len(input.Targets) != 4 {
-		return c.Status(400).JSON(utils.ErrorRes{Error: "Isi empat target bertingkat dan alasan perubahan."})
-	}
-	code := c.Params("code")
 	index := slices.IndexFunc(catalog, func(d definition) bool { return d.code == code && len(d.targets) == 4 })
 	if index < 0 {
-		return c.Status(404).JSON(utils.ErrorRes{Error: "Pencapaian bertingkat tidak ditemukan."})
+		return ErrTargetNotFound
 	}
-	for i, target := range input.Targets {
-		if target <= 0 || target > 100_000_000 || (i > 0 && target <= input.Targets[i-1]) {
-			return c.Status(400).JSON(utils.ErrorRes{Error: "Target harus positif dan meningkat pada setiap tingkat."})
+	for i, target := range targets {
+		if target <= 0 || target > 100_000_000 || (i > 0 && target <= targets[i-1]) {
+			return ErrTargetOrder
 		}
 	}
-	return response(c, nil, s.repo.updateTargets(c.Context(), userID(c), code, input.Targets, strings.TrimSpace(input.Reason)))
+	return s.repo.updateTargets(ctx, admin, code, targets, trimmedReason)
 }
 
 func (r Repository) updateTargets(ctx context.Context, admin uuid.UUID, code string, targets []int64, reason string) error {
-	_, err := r.q.Exec(ctx, `
+	_, err := r.querier(ctx).Exec(ctx, `
         WITH changed AS (
             INSERT INTO achievement_target_overrides(code,targets,reason,admin_id) VALUES($1,$2,$3,$4)
             ON CONFLICT(code) DO UPDATE SET targets=excluded.targets,reason=excluded.reason,admin_id=excluded.admin_id,updated_at=now()

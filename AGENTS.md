@@ -1,7 +1,8 @@
-## Backend module conventions
+## Backend module conventions & Idiomatic Go architecture rules
 
 Follow [the backend module conventions](docs/backend-module-conventions.md) for
 domain ownership, administrative route registration, and Go file naming.
+Also **always read and follow [the Idiomatic Go architecture, transaction & concurrency rules](docs/golang-architecture-rules.md)** before writing, modifying, or reviewing any Go code in this repository.
 Every Go file in `internal/<module>` starts with its module name. Main layers use
 `[module]_[layer].go`; feature layers and helpers keep the module prefix, and tests
 end with `_test.go`. Preserve each existing module's folder and layer structure.

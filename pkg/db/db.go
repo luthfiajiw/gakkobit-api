@@ -27,15 +27,21 @@ func NewPostgresPool(connsString string) (*pgxpool.Pool, error) {
 	if !strings.Contains(connsString, "pool_min_conns") {
 		config.MinConns = 2
 	}
+	if !strings.Contains(connsString, "pool_max_conn_lifetime") {
+		config.MaxConnLifetime = 30 * time.Minute
+	}
 	config.MaxConnIdleTime = 5 * time.Minute
 	config.HealthCheckPeriod = 30 * time.Second
 
-	pool, err := pgxpool.NewWithConfig(context.Background(), config)
+	startupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	pool, err := pgxpool.NewWithConfig(startupCtx, config)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := pool.Ping(context.Background()); err != nil {
+	if err := pool.Ping(startupCtx); err != nil {
 		pool.Close()
 		return nil, err
 	}

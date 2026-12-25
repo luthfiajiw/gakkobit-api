@@ -86,8 +86,8 @@ func TestCompletionAndConcurrentIssuance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.NewTx(pool).Exec(ctx, func(tx pgx.Tx) error {
-		return repo.UseTx(tx).complete(ctx, first, certificateBlob{Data: pdf, Checksum: checksum(pdf)}, now)
+	if err := db.NewTx(pool).WithinTx(ctx, func(txCtx context.Context) error {
+		return repo.complete(txCtx, first, certificateBlob{Data: pdf, Checksum: checksum(pdf)}, now)
 	}); err != nil {
 		t.Fatal(err)
 	}

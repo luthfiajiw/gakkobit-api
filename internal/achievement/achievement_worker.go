@@ -2,10 +2,12 @@ package achievement
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type pendingRefresh struct {
@@ -17,18 +19,31 @@ type pendingRefresh struct {
 func (s *Service) RunWorker(ctx context.Context) {
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
-	for {
-		pending, err := s.repo.pending(ctx)
-		if err != nil && ctx.Err() == nil {
-			slog.Error("achievement queue", "error", err)
-		}
-		for _, refresh := range pending {
-			if ctx.Err() != nil {
-				return
+	for ctx.Err() == nil {
+		if s.tx != nil {
+			processed, err := s.reconcileNext(ctx)
+			if err != nil && ctx.Err() == nil {
+				slog.Error("achievement reconciliation", "error", err)
 			}
-			if err := s.reconcile(ctx, refresh); err != nil {
-				slog.Error("achievement reconciliation", "user_id", refresh.user, "error", err)
+			if processed && err == nil {
+				continue
 			}
+		} else {
+			tickCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			pending, err := s.repo.pending(tickCtx)
+			if err != nil && ctx.Err() == nil {
+				slog.Error("achievement queue", "error", err)
+			}
+			for _, refresh := range pending {
+				if ctx.Err() != nil {
+					cancel()
+					return
+				}
+				if err := s.reconcile(tickCtx, refresh); err != nil {
+					slog.Error("achievement reconciliation", "user_id", refresh.user, "error", err)
+				}
+			}
+			cancel()
 		}
 		select {
 		case <-ctx.Done():
@@ -38,24 +53,39 @@ func (s *Service) RunWorker(ctx context.Context) {
 	}
 }
 
+func (s *Service) reconcileNext(ctx context.Context) (bool, error) {
+	itemCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	var processed bool
+	err := s.tx.WithinTx(itemCtx, func(txCtx context.Context) error {
+		refresh, err := s.repo.claimNextPending(txCtx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		processed = true
+		return s.reconcile(txCtx, refresh)
+	})
+	return processed, err
+}
+
 func (s *Service) reconcile(ctx context.Context, refresh pendingRefresh) error {
 	if refresh.historical {
 		if err := s.repo.historicalCourses(ctx, refresh.user); err != nil {
 			return err
 		}
 	}
-	_, err := s.evaluate(ctx, refresh.user, refresh.historical)
-	if err != nil {
+	if _, err := s.evaluate(ctx, refresh.user, refresh.historical); err != nil {
 		return err
 	}
-	_, err = s.repo.q.Exec(ctx, `
-        DELETE FROM achievement_refresh_queue WHERE user_id=$1 AND queued_at<=$2
-    `, refresh.user, refresh.queued)
-	return err
+	return s.repo.dequeue(ctx, refresh.user, refresh.queued)
 }
 
 func (r Repository) pending(ctx context.Context) ([]pendingRefresh, error) {
-	rows, err := r.q.Query(ctx, `
+	rows, err := r.querier(ctx).Query(ctx, `
         SELECT user_id,queued_at,historical FROM achievement_refresh_queue ORDER BY queued_at,user_id LIMIT 100
     `)
 	if err != nil {
@@ -74,7 +104,7 @@ func (r Repository) pending(ctx context.Context) ([]pendingRefresh, error) {
 }
 
 func (r Repository) historicalCourses(ctx context.Context, user uuid.UUID) error {
-	_, err := r.q.Exec(ctx, `
+	_, err := r.querier(ctx).Exec(ctx, `
         SELECT record_course_completion($1,course_id) FROM (
             SELECT DISTINCT m.course_id
             FROM user_module_progress p JOIN modules m ON m.id=p.module_id

@@ -330,9 +330,7 @@ func (s *service) UpdateTopic(ctx context.Context, id uuid.UUID, in TopicInput) 
 }
 
 func (s *service) DeleteTopic(ctx context.Context, id uuid.UUID) error {
-	return s.execTx(ctx, func(repo Repository) error {
-		return repo.DeleteTopic(ctx, id)
-	})
+	return s.repo.DeleteTopic(ctx, id)
 }
 
 func (s *service) ListAdminPoints(ctx context.Context, f PointFilter) ([]AdminPointSummary, utils.PaginationMeta, error) {
@@ -440,7 +438,5 @@ func (s *service) UpdatePoint(ctx context.Context, id uuid.UUID, in PointInput) 
 }
 
 func (s *service) DeletePoint(ctx context.Context, id uuid.UUID) error {
-	return s.execTx(ctx, func(repo Repository) error {
-		return repo.DeletePoint(ctx, id)
-	})
+	return s.repo.DeletePoint(ctx, id)
 }

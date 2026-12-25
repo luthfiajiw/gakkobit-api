@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"nihon-no-hikari-api/internal/learningaccess"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"sync"
 	"syscall"
 	"time"
@@ -45,6 +46,7 @@ import (
 	swaggo "github.com/gofiber/contrib/v3/swaggo"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/logger"
+	recovermw "github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/google/uuid"
 )
 
@@ -69,12 +71,14 @@ var (
 func main() {
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		log.Fatalf("Can't load config: %v", err)
+		slog.Error("failed to load config", "error", err)
+		os.Exit(1)
 	}
 
 	pool, err := db.NewPostgresPool(cfg.DBSource)
 	if err != nil {
-		log.Fatalf("Can't connect to database %v", err)
+		slog.Error("failed to connect to database", "error", err)
+		os.Exit(1)
 	}
 
 	tx := db.NewTx(pool)
@@ -122,7 +126,8 @@ func main() {
 	grammarService := grammar.NewService(tx, grammarRepo, levelAccess)
 	jaTokenizer, err := jatokenizer.NewIPATokenizer()
 	if err != nil {
-		log.Fatalf("Can't initialize Japanese tokenizer: %v", err)
+		slog.Error("failed to initialize Japanese tokenizer", "error", err)
+		os.Exit(1)
 	}
 	readingService := reading.NewService(tx, readingRepo, jaTokenizer, levelAccess)
 	azureTTS := listening.NewAzureTTSRenderer(cfg.AzureSpeechKey, cfg.AzureSpeechRegion, nil)
@@ -182,8 +187,9 @@ func main() {
 	courseHandler := course.NewHandler(courseService, authMiddleware)
 	questionHandler := question.NewHandler(questionService, authMiddleware)
 	userHandler := user.NewHandler(pool, userService, authMiddleware)
-	speechHandler := speech.NewHandler(cfg, courseRepo, authMiddleware)
-	speakingService := speaking.NewService(tx, speakingRepo, activityService, speechHandler, levelAccess, storage, cfg.SpeakingDailyQuota, cfg.SpeakingMaxDurationSec)
+	speechService := speech.NewService(cfg)
+	speechHandler := speech.NewHandlerWithService(speechService, courseRepo, authMiddleware)
+	speakingService := speaking.NewService(tx, speakingRepo, activityService, speechService, levelAccess, storage, cfg.SpeakingDailyQuota, cfg.SpeakingMaxDurationSec)
 	kotobaHandler := kotoba.NewHandler(kotobaService, authMiddleware)
 	kanjiHandler := kanji.NewHandler(kanjiService, authMiddleware)
 	grammarHandler := grammar.NewHandler(grammarService, authMiddleware)
@@ -223,21 +229,46 @@ func main() {
 
 	// FIBER APP
 	app := fiber.New(fiber.Config{
-		ReadTimeout: 10 * time.Second,
-		IdleTimeout: 30 * time.Second,
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 120 * time.Second,
+		IdleTimeout:  30 * time.Second,
+		ErrorHandler: func(c fiber.Ctx, err error) error {
+			code := fiber.StatusInternalServerError
+			msg := "terjadi kesalahan pada server"
+			var fiberErr *fiber.Error
+			if errors.As(err, &fiberErr) {
+				code = fiberErr.Code
+				if code < 500 && fiberErr.Message != "" {
+					msg = fiberErr.Message
+				}
+			}
+			if code >= 500 {
+				slog.Error("unhandled http error", "method", c.Method(), "path", c.Path(), "status", code, "error", err)
+			}
+			return c.Status(code).JSON(utils.ErrorRes{Success: false, Error: msg})
+		},
 	})
+	app.Use(recovermw.New(recovermw.Config{
+		EnableStackTrace: true,
+	}))
 	app.Use(logger.New())
 	app.Get("/swagger/*", swaggo.HandlerDefault)
 
 	authHandler.RegisterRoutes(app)
 	courseHandler.RegisterRoutes(app)
-	course.RegisterActivities(app, pool, tx, authMiddleware)
-	srs.RegisterActivityEnrollment(app, tx, authMiddleware)
-	course.RegisterPath(app, courseService, pool, tx, authMiddleware)
+	if cfg.CourseActivityEditorEnabled {
+		course.RegisterActivities(app, pool, tx, authMiddleware)
+	}
+	if cfg.LearningPathEnabled {
+		srs.RegisterActivityEnrollment(app, tx, authMiddleware)
+		course.RegisterPath(app, courseService, pool, tx, authMiddleware)
+	}
 	questionHandler.RegisterRoutes(app)
 	userHandler.RegisterRoutes(app)
 	speechHandler.RegisterRoutes(app)
-	learningaccess.Register(app, authMiddleware, pool)
+	if cfg.LearningAccessEnforced {
+		learningaccess.Register(app, authMiddleware, pool)
+	}
 	kotobaHandler.RegisterRoutes(app)
 	kanjiHandler.RegisterRoutes(app)
 	grammarHandler.RegisterRoutes(app)
@@ -253,18 +284,18 @@ func main() {
 	srsHandler.RegisterRoutes(app)
 	notificationHandler.RegisterRoutes(app)
 	activity.RegisterXPSummary(app, activityService, pool, authMiddleware)
-	achievementService := achievement.NewService(achievement.NewRepository(pool))
-	achievementService.RegisterRoutes(app, authMiddleware)
+	achievementService := achievement.NewServiceWithTx(tx, achievement.NewRepository(pool))
+	achievement.NewHandler(achievementService, authMiddleware).RegisterRoutes(app)
 	leagueService := league.NewService(tx, league.NewRepository(pool))
 	league.RegisterRoutes(app, leagueService, authMiddleware)
 	certificateService := certificate.NewService(tx, certificate.NewRepository(pool), cfg.AppBaseURL)
 	certificateService.ConfigureIssuance(cfg.CertificateIssuance, storage, cfg.CertificateBucket)
-	certificateService.RegisterRoutes(app, authMiddleware)
+	certificate.NewHandler(certificateService, authMiddleware).RegisterRoutes(app)
 
 	signalCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignals()
 
-	log.Printf("Server starting on port %s", cfg.Port)
+	slog.Info("server starting", "port", cfg.Port)
 	if err := runServer(signalCtx, serverLifecycle{
 		shutdownTimeout: cfg.ShutdownTimeout,
 		start: func() error {
@@ -281,19 +312,24 @@ func main() {
 		},
 		closeDB: pool.Close,
 	}); err != nil {
-		log.Fatalf("server exited with error: %v", err)
+		slog.Error("server exited with error", "error", err)
+		os.Exit(1)
 	}
-	log.Printf("Graceful shutdown complete")
+	slog.Info("graceful shutdown complete")
 }
 
-const defaultShutdownTimeout = 10 * time.Second
+const (
+	defaultShutdownTimeout    = 10 * time.Second
+	workerPanicRestartBackoff = 5 * time.Second
+)
 
 type serverLifecycle struct {
-	shutdownTimeout time.Duration
-	start           func() error
-	shutdown        func(context.Context) error
-	runWorkers      []func(context.Context)
-	closeDB         func()
+	shutdownTimeout   time.Duration
+	workerRestartWait time.Duration
+	start             func() error
+	shutdown          func(context.Context) error
+	runWorkers        []func(context.Context)
+	closeDB           func()
 }
 
 func runServer(ctx context.Context, lc serverLifecycle) error {
@@ -301,19 +337,49 @@ func runServer(ctx context.Context, lc serverLifecycle) error {
 	if timeout <= 0 {
 		timeout = defaultShutdownTimeout
 	}
+	restartWait := lc.workerRestartWait
+	if restartWait <= 0 {
+		restartWait = workerPanicRestartBackoff
+	}
 
 	workerCtx, stopWorkers := context.WithCancel(context.Background())
 	workersDone := make(chan struct{})
 	var wg sync.WaitGroup
-	for _, worker := range lc.runWorkers {
+	for i, worker := range lc.runWorkers {
 		if worker == nil {
 			continue
 		}
 		wg.Add(1)
+		idx := i
 		w := worker
 		go func() {
 			defer wg.Done()
-			w(workerCtx)
+			for {
+				panicked := false
+				func() {
+					defer func() {
+						if r := recover(); r != nil {
+							panicked = true
+							slog.Error("background worker panicked",
+								"worker_index", idx,
+								"panic", r,
+								"stack", string(debug.Stack()),
+							)
+						}
+					}()
+					w(workerCtx)
+				}()
+				if !panicked || workerCtx.Err() != nil {
+					return
+				}
+				timer := time.NewTimer(restartWait)
+				select {
+				case <-workerCtx.Done():
+					timer.Stop()
+					return
+				case <-timer.C:
+				}
+			}
 		}()
 	}
 	go func() {
@@ -346,16 +412,16 @@ func runServer(ctx context.Context, lc serverLifecycle) error {
 		return shutdownErr
 
 	case <-ctx.Done():
-		log.Printf("Shutdown signal received; starting graceful shutdown (timeout=%s)", timeout)
+		slog.Info("shutdown signal received; starting graceful shutdown", "timeout", timeout)
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 
 		if lc.shutdown != nil {
 			if err := lc.shutdown(shutdownCtx); err != nil {
-				log.Printf("HTTP server shutdown error: %v", err)
+				slog.Error("HTTP server shutdown error", "error", err)
 				shutdownErr = errors.Join(shutdownErr, err)
 			} else {
-				log.Printf("HTTP server stopped cleanly")
+				slog.Info("HTTP server stopped cleanly")
 			}
 		}
 
@@ -370,15 +436,15 @@ func runServer(ctx context.Context, lc serverLifecycle) error {
 
 		stopWorkers()
 		if err := waitForWorker(shutdownCtx, workersDone); err != nil {
-			log.Printf("Background workers shutdown error: %v", err)
+			slog.Error("background workers shutdown error", "error", err)
 			shutdownErr = errors.Join(shutdownErr, err)
 		} else {
-			log.Printf("Background workers stopped cleanly")
+			slog.Info("background workers stopped cleanly")
 		}
 
 		if lc.closeDB != nil {
 			lc.closeDB()
-			log.Printf("Database connection pool closed")
+			slog.Info("database connection pool closed")
 		}
 
 		return shutdownErr

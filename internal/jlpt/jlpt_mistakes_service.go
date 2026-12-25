@@ -79,27 +79,28 @@ func (s *mistakesService) execTx(ctx context.Context, fn func(repo MistakesRepos
 
 func (s *mistakesService) RecordJLPTQuestionAnswer(ctx context.Context, userID uuid.UUID, q StoredQuestion, sourceCtx MistakeSourceContext, isCorrect bool) error {
 	now := s.now()
+	logInput := MondaiAnswerLogInput{
+		UserID:         userID,
+		SourceType:     SourceJLPTQuestion,
+		SourceContext:  sourceCtx,
+		ItemKey:        q.ID.String(),
+		LevelCode:      q.LevelCode,
+		Section:        q.Section,
+		MondaiType:     q.MondaiType,
+		IsCorrect:      isCorrect,
+		GrammarPointID: q.GrammarPointID,
+		KanjiID:        q.KanjiID,
+		KotobaID:       q.KotobaID,
+		AnsweredAt:     now,
+	}
+	if isCorrect {
+		return s.repo.InsertMondaiAnswerLog(ctx, logInput)
+	}
 	return s.execTx(ctx, func(repo MistakesRepository) error {
-		if err := repo.InsertMondaiAnswerLog(ctx, MondaiAnswerLogInput{
-			UserID:         userID,
-			SourceType:     SourceJLPTQuestion,
-			SourceContext:  sourceCtx,
-			ItemKey:        q.ID.String(),
-			LevelCode:      q.LevelCode,
-			Section:        q.Section,
-			MondaiType:     q.MondaiType,
-			IsCorrect:      isCorrect,
-			GrammarPointID: q.GrammarPointID,
-			KanjiID:        q.KanjiID,
-			KotobaID:       q.KotobaID,
-			AnsweredAt:     now,
-		}); err != nil {
+		if err := repo.InsertMondaiAnswerLog(ctx, logInput); err != nil {
 			return err
 		}
-		if !isCorrect {
-			return repo.UpsertMistake(ctx, userID, SourceJLPTQuestion, q.ID.String(), sourceCtx, q.LevelCode, string(q.Section), string(q.MondaiType), now)
-		}
-		return nil
+		return repo.UpsertMistake(ctx, userID, SourceJLPTQuestion, q.ID.String(), sourceCtx, q.LevelCode, string(q.Section), string(q.MondaiType), now)
 	})
 }
 
@@ -112,26 +113,31 @@ func (s *mistakesService) RecordLessonMistake(ctx context.Context, userID, quest
 func (s *mistakesService) RecordListeningAnswer(ctx context.Context, userID, itemID uuid.UUID, levelCode string, itemType listening.ItemType, isCorrect bool) error {
 	now := s.now()
 	mondai, ok := MapListeningTypeToMondai(itemType)
-	return s.execTx(ctx, func(repo MistakesRepository) error {
-		if ok {
-			if err := repo.InsertMondaiAnswerLog(ctx, MondaiAnswerLogInput{
-				UserID:        userID,
-				SourceType:    SourceListeningItem,
-				SourceContext: ContextChoukai,
-				ItemKey:       itemID.String(),
-				LevelCode:     levelCode,
-				Section:       SectionChoukai,
-				MondaiType:    mondai,
-				IsCorrect:     isCorrect,
-				AnsweredAt:    now,
-			}); err != nil {
-				return err
-			}
-		}
-		if !isCorrect {
-			return repo.UpsertMistake(ctx, userID, SourceListeningItem, itemID.String(), ContextChoukai, levelCode, string(SectionChoukai), string(mondai), now)
-		}
+	if !ok && isCorrect {
 		return nil
+	}
+	logInput := MondaiAnswerLogInput{
+		UserID:        userID,
+		SourceType:    SourceListeningItem,
+		SourceContext: ContextChoukai,
+		ItemKey:       itemID.String(),
+		LevelCode:     levelCode,
+		Section:       SectionChoukai,
+		MondaiType:    mondai,
+		IsCorrect:     isCorrect,
+		AnsweredAt:    now,
+	}
+	if ok && isCorrect {
+		return s.repo.InsertMondaiAnswerLog(ctx, logInput)
+	}
+	if !ok && !isCorrect {
+		return s.repo.UpsertMistake(ctx, userID, SourceListeningItem, itemID.String(), ContextChoukai, levelCode, string(SectionChoukai), string(mondai), now)
+	}
+	return s.execTx(ctx, func(repo MistakesRepository) error {
+		if err := repo.InsertMondaiAnswerLog(ctx, logInput); err != nil {
+			return err
+		}
+		return repo.UpsertMistake(ctx, userID, SourceListeningItem, itemID.String(), ContextChoukai, levelCode, string(SectionChoukai), string(mondai), now)
 	})
 }
 
@@ -146,25 +152,26 @@ func (s *mistakesService) RecordGrammarStarAnswer(ctx context.Context, userID, g
 	now := s.now()
 	itemKey := grammarPointID.String() + ":" + exampleID.String()
 	gpID := grammarPointID
+	logInput := MondaiAnswerLogInput{
+		UserID:         userID,
+		SourceType:     SourceGrammarStar,
+		SourceContext:  ContextBunpouStar,
+		ItemKey:        itemKey,
+		LevelCode:      levelCode,
+		Section:        SectionBunpou,
+		MondaiType:     MondaiNarabekae,
+		IsCorrect:      isCorrect,
+		GrammarPointID: &gpID,
+		AnsweredAt:     now,
+	}
+	if isCorrect {
+		return s.repo.InsertMondaiAnswerLog(ctx, logInput)
+	}
 	return s.execTx(ctx, func(repo MistakesRepository) error {
-		if err := repo.InsertMondaiAnswerLog(ctx, MondaiAnswerLogInput{
-			UserID:         userID,
-			SourceType:     SourceGrammarStar,
-			SourceContext:  ContextBunpouStar,
-			ItemKey:        itemKey,
-			LevelCode:      levelCode,
-			Section:        SectionBunpou,
-			MondaiType:     MondaiNarabekae,
-			IsCorrect:      isCorrect,
-			GrammarPointID: &gpID,
-			AnsweredAt:     now,
-		}); err != nil {
+		if err := repo.InsertMondaiAnswerLog(ctx, logInput); err != nil {
 			return err
 		}
-		if !isCorrect {
-			return repo.UpsertMistake(ctx, userID, SourceGrammarStar, itemKey, ContextBunpouStar, levelCode, string(SectionBunpou), string(MondaiNarabekae), now)
-		}
-		return nil
+		return repo.UpsertMistake(ctx, userID, SourceGrammarStar, itemKey, ContextBunpouStar, levelCode, string(SectionBunpou), string(MondaiNarabekae), now)
 	})
 }
 

@@ -5,7 +5,6 @@ import (
 	"log/slog"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"nihon-no-hikari-api/pkg/middleware"
 	"nihon-no-hikari-api/pkg/utils"
@@ -15,24 +14,35 @@ func RegisterRoutes(app *fiber.App, svc *Service, auth middleware.Middleware) {
 	group := app.Group("/api/v1/leagues", auth.AuthMiddleware())
 	group.Get("/tiers", func(c fiber.Ctx) error { return respond(c, tiers, nil) })
 	current := func(c fiber.Ctx) error {
-		board, err := svc.repo.board(c.Context(), c.Locals(utils.UserIDKey).(uuid.UUID))
+		user, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+		}
+		board, err := svc.GetBoard(c.Context(), user)
 		return respond(c, board, err)
 	}
 	group.Get("/current", current)
 	group.Get("/current/leaderboard", current)
 	group.Get("/history", func(c fiber.Ctx) error {
-		result, err := svc.repo.history(c.Context(), c.Locals(utils.UserIDKey).(uuid.UUID))
+		user, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+		}
+		result, err := svc.GetHistory(c.Context(), user)
 		return respond(c, result, err)
 	})
 	group.Put("/participation", func(c fiber.Ctx) error {
+		user, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+		}
 		var input struct {
 			Enabled *bool `json:"enabled"`
 		}
 		if c.Bind().Body(&input) != nil || input.Enabled == nil {
 			return c.Status(400).JSON(utils.ErrorRes{Error: "Pilihan partisipasi wajib diisi."})
 		}
-		user := c.Locals(utils.UserIDKey).(uuid.UUID)
-		if err := svc.setParticipation(c.Context(), user, *input.Enabled); err != nil {
+		if err := svc.SetParticipation(c.Context(), user, *input.Enabled); err != nil {
 			return respond(c, nil, err)
 		}
 		return current(c)

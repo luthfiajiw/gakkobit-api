@@ -234,12 +234,23 @@ func (r *dbRepository) ListModuleExams(ctx context.Context, moduleID, userID uui
 	return sets, rows.Err()
 }
 
+func rollbackTx(ctx context.Context, tx pgx.Tx) {
+	rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_ = tx.Rollback(rbCtx)
+}
+
 func (r *dbRepository) StartAttempt(ctx context.Context, questionSetID, userID uuid.UUID) (*Attempt, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer rollbackTx(ctx, tx)
+
+	// Serialize concurrent attempt starts per (user, question_set) without locking the shared question_set row for all students.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text || ':' || $2::text, 41))`, userID, questionSetID); err != nil {
+		return nil, err
+	}
 
 	const setQuery = `
 		SELECT
@@ -268,7 +279,7 @@ func (r *dbRepository) StartAttempt(ctx context.Context, questionSetID, userID u
 			AND c.is_published = true
 			AND m.is_published = true
 			AND (qs.kind='final_exam' OR ls.is_published = true)
-		FOR UPDATE OF qs
+		FOR KEY SHARE OF qs
 	`
 
 	var set QuestionSet
@@ -444,7 +455,7 @@ func (r *dbRepository) AbandonAttempt(ctx context.Context, questionSetID, attemp
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer rollbackTx(ctx, tx)
 
 	const attemptQuery = `
 		SELECT a.status
@@ -676,7 +687,7 @@ func (r *dbRepository) SubmitAttempt(ctx context.Context, questionSetID, attempt
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer rollbackTx(ctx, tx)
 
 	const attemptQuery = `
 		SELECT a.status, a.started_at, qs.lesson_id, COALESCE(qs.module_id, ls.module_id), qs.kind, qs.passing_score, qs.time_limit_seconds

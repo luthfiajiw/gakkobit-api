@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"runtime/debug"
 	"time"
 
 	"github.com/google/uuid"
@@ -64,7 +65,11 @@ func (q *JobQueue) insert(ctx context.Context, user uuid.UUID, feature string, i
 	if err != nil {
 		return Job{}, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = tx.Rollback(rbCtx)
+	}()
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(42799422, hashtext($1))`, user.String()); err != nil {
 		return Job{}, err
 	}
@@ -153,7 +158,17 @@ func (q *JobQueue) runNext(ctx context.Context, features []string) bool {
 		return false
 	}
 	jobCtx, cancel := context.WithTimeout(ctx, 150*time.Second)
-	res, runErr := q.generators[feature](jobCtx, user, input)
+	var res Response
+	var runErr error
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("AI generator panicked", "job_id", id, "feature", feature, "panic", r, "stack", string(debug.Stack()))
+				runErr = ErrUnavailable
+			}
+		}()
+		res, runErr = q.generators[feature](jobCtx, user, input)
+	}()
 	cancel()
 	status := "completed"
 	var code, message string

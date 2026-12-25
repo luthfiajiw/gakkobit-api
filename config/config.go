@@ -51,8 +51,12 @@ type Config struct {
 	AIReadingEnabled       bool          `envconfig:"AI_READING_ENABLED" default:"true"`
 	AIGrammarEnabled       bool          `envconfig:"AI_GRAMMAR_ENABLED" default:"true"`
 	AIListeningEnabled     bool          `envconfig:"AI_LISTENING_ENABLED" default:"true"`
-	AIKanjiEnabled         bool          `envconfig:"AI_KANJI_ENABLED" default:"true"`
-	AIJLPTEnabled          bool          `envconfig:"AI_JLPT_ENABLED" default:"true"`
+	AIKanjiEnabled              bool          `envconfig:"AI_KANJI_ENABLED" default:"true"`
+	AIJLPTEnabled               bool          `envconfig:"AI_JLPT_ENABLED" default:"true"`
+	UserLevelEnabled            bool          `envconfig:"USER_LEVEL_ENABLED" default:"true"`
+	CourseActivityEditorEnabled bool          `envconfig:"COURSE_ACTIVITY_EDITOR_ENABLED" default:"true"`
+	LearningPathEnabled         bool          `envconfig:"LEARNING_PATH_ENABLED" default:"true"`
+	LearningAccessEnforced      bool          `envconfig:"LEARNING_ACCESS_ENFORCED" default:"false"`
 }
 
 func LoadConfig() (*Config, error) {

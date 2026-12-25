@@ -66,7 +66,10 @@ func (p Gemini) Generate(ctx context.Context, prompt Prompt) (json.RawMessage, U
 	if err != nil {
 		return nil, Usage{}, ErrUnavailable
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+	}()
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests:
 		return nil, Usage{}, ErrRateLimit

@@ -43,7 +43,7 @@ func TestWeeklyGroupsAndSettlement(t *testing.T) {
                 VALUES($1,$2,$3,150,CURRENT_DATE+$4::int,$5)`, ids[i], kind, ref, j, key)
 		}
 	}
-	if err := svc.withLock(ctx, func(r Repository) error { return r.process(ctx) }); err != nil {
+	if err := svc.withLock(ctx, func(txCtx context.Context) error { return repo.process(txCtx) }); err != nil {
 		t.Fatal(err)
 	}
 	primary, err := repo.board(ctx, ids[0])

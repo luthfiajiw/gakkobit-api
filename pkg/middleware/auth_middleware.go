@@ -2,29 +2,39 @@ package middleware
 
 import (
 	"errors"
+	"log/slog"
 	"nihon-no-hikari-api/pkg/utils"
 	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 func (m *middleware) AuthMiddleware() fiber.Handler {
 	return func(c fiber.Ctx) error {
+		// Skip duplicate JWT verification & session lookup when AuthMiddleware was already
+		// executed earlier in the same request chain (e.g., composed access policy middleware).
+		if _, hasUser := utils.GetUserID(c); hasUser {
+			if role, ok := c.Locals(utils.UserRoleKey).(string); ok && role != "" {
+				return c.Next()
+			}
+		}
+
 		authorization := c.Get("Authorization")
 		if authorization == "" {
-			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-				"success": false,
-				"error":   "authorization header is required",
+			return c.Status(fiber.StatusUnauthorized).JSON(utils.ErrorRes{
+				Success: false,
+				Error:   "header otorisasi diperlukan",
 			})
 		}
 
 		parts := strings.Split(authorization, " ")
 		if len(parts) != 2 || parts[0] != "Bearer" {
-			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-				"success": false,
-				"error":   "invalid authorization header format",
+			return c.Status(fiber.StatusUnauthorized).JSON(utils.ErrorRes{
+				Success: false,
+				Error:   "format header otorisasi tidak valid",
 			})
 		}
 
@@ -39,7 +49,7 @@ func (m *middleware) AuthMiddleware() fiber.Handler {
 			}
 			return c.Status(fiber.StatusUnauthorized).JSON(utils.ErrorRes{
 				Success: false,
-				Error:   err.Error(),
+				Error:   "akses token tidak valid",
 			})
 		}
 
@@ -55,15 +65,22 @@ func (m *middleware) AuthMiddleware() fiber.Handler {
 			var expiresAt time.Time
 			err = m.store.QueryRow(c.Context(), sessionSql, payload.ID, payload.UserID).Scan(&isBlocked, &role, &expiresAt)
 			if err != nil {
-				return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-					"success": false,
-					"error":   "sesi tidak ditemukan",
+				if errors.Is(err, pgx.ErrNoRows) {
+					return c.Status(fiber.StatusUnauthorized).JSON(utils.ErrorRes{
+						Success: false,
+						Error:   "sesi tidak ditemukan",
+					})
+				}
+				slog.Error("auth middleware session lookup failed", "session_id", payload.ID, "error", err)
+				return c.Status(fiber.StatusServiceUnavailable).JSON(utils.ErrorRes{
+					Success: false,
+					Error:   "layanan autentikasi sementara tidak tersedia",
 				})
 			}
 			if isBlocked {
-				return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
-					"success": false,
-					"error":   "sesi sudah ditutup",
+				return c.Status(fiber.StatusUnauthorized).JSON(utils.ErrorRes{
+					Success: false,
+					Error:   "sesi sudah ditutup",
 				})
 			}
 			m.cache.put(payload.ID, payload.UserID, role, expiresAt)

@@ -11,8 +11,11 @@ import (
 
 type Repository struct{ q db.Querier }
 
-func NewRepository(q db.Querier) Repository     { return Repository{q: q} }
-func (r Repository) UseTx(tx pgx.Tx) Repository { return NewRepository(tx) }
+func NewRepository(q db.Querier) Repository { return Repository{q: q} }
+
+func (r Repository) querier(ctx context.Context) db.Querier {
+	return db.GetQuerier(ctx, r.q)
+}
 
 const documentColumns = "id,course_id,certificate_code,recipient_name,course_title,level_code,assessment_passed,completed_at,issued_at,status"
 
@@ -24,7 +27,7 @@ func scanDocument(row pgx.Row) (Document, error) {
 
 func (r Repository) eligibility(ctx context.Context, user, course uuid.UUID) (Eligibility, error) {
 	var e Eligibility
-	err := r.q.QueryRow(ctx, `
+	err := r.querier(ctx).QueryRow(ctx, `
         SELECT cc.user_id IS NOT NULL,coalesce(cc.course_title,c.title),
             coalesce(cert.status,CASE WHEN cc.user_id IS NULL THEN 'locked' ELSE 'available' END),cert.id
         FROM courses c
@@ -40,14 +43,14 @@ func (r Repository) eligibility(ctx context.Context, user, course uuid.UUID) (El
 }
 
 func (r Repository) refreshCompletion(ctx context.Context, user, course uuid.UUID) error {
-	_, err := r.q.Exec(ctx, `SELECT record_course_completion($1,$2)`, user, course)
+	_, err := r.querier(ctx).Exec(ctx, `SELECT record_course_completion($1,$2)`, user, course)
 	return err
 }
 
 func (r Repository) completion(ctx context.Context, user, course uuid.UUID) (Document, error) {
 	var d Document
 	d.CourseID = course
-	err := r.q.QueryRow(ctx, `
+	err := r.querier(ctx).QueryRow(ctx, `
         SELECT course_title,level_code,assessment_passed,completed_at
         FROM course_completions WHERE user_id=$1 AND course_id=$2
     `, user, course).Scan(&d.Title, &d.Level, &d.Assessment, &d.CompletedAt)
@@ -55,26 +58,26 @@ func (r Repository) completion(ctx context.Context, user, course uuid.UUID) (Doc
 }
 
 func (r Repository) lockOwner(ctx context.Context, user, course uuid.UUID) error {
-	_, err := r.q.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text || $2::text,32))`, user, course)
+	_, err := r.querier(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text || $2::text,32))`, user, course)
 	return err
 }
 
 func (r Repository) current(ctx context.Context, user, course uuid.UUID) (Document, error) {
-	return scanDocument(r.q.QueryRow(ctx, "SELECT "+documentColumns+`
+	return scanDocument(r.querier(ctx).QueryRow(ctx, "SELECT "+documentColumns+`
         FROM course_certificates WHERE user_id=$1 AND course_id=$2
         ORDER BY (status='issued') DESC,created_at DESC LIMIT 1
     `, user, course))
 }
 
 func (r Repository) insert(ctx context.Context, user uuid.UUID, d Document, old *uuid.UUID) (Document, error) {
-	return scanDocument(r.q.QueryRow(ctx, `
+	return scanDocument(r.querier(ctx).QueryRow(ctx, `
         INSERT INTO course_certificates(user_id,course_id,certificate_code,recipient_name,course_title,level_code,assessment_passed,completed_at,status,supersedes_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,'generating',$9)
         ON CONFLICT(certificate_code) DO NOTHING RETURNING `+documentColumns, user, d.CourseID, d.Code, d.Recipient, d.Title, d.Level, d.Assessment, d.CompletedAt, old))
 }
 
 func (r Repository) list(ctx context.Context, user uuid.UUID) ([]Document, error) {
-	rows, err := r.q.Query(ctx, "SELECT "+documentColumns+" FROM course_certificates WHERE user_id=$1 ORDER BY created_at DESC", user)
+	rows, err := r.querier(ctx).Query(ctx, "SELECT "+documentColumns+" FROM course_certificates WHERE user_id=$1 ORDER BY created_at DESC", user)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +94,7 @@ func (r Repository) list(ctx context.Context, user uuid.UUID) ([]Document, error
 }
 
 func (r Repository) available(ctx context.Context, user uuid.UUID) ([]AvailableCourse, error) {
-	rows, err := r.q.Query(ctx, `
+	rows, err := r.querier(ctx).Query(ctx, `
 		SELECT c.course_id,c.course_title,c.completed_at
 		FROM course_completions c WHERE c.user_id=$1 AND NOT EXISTS (
 		    SELECT FROM course_certificates cert WHERE cert.user_id=c.user_id AND cert.course_id=c.course_id
@@ -113,11 +116,11 @@ func (r Repository) available(ctx context.Context, user uuid.UUID) ([]AvailableC
 }
 
 func (r Repository) owned(ctx context.Context, user, id uuid.UUID) (Document, error) {
-	return scanDocument(r.q.QueryRow(ctx, "SELECT "+documentColumns+" FROM course_certificates WHERE user_id=$1 AND id=$2", user, id))
+	return scanDocument(r.querier(ctx).QueryRow(ctx, "SELECT "+documentColumns+" FROM course_certificates WHERE user_id=$1 AND id=$2", user, id))
 }
 
 func (r Repository) verification(ctx context.Context, code string) (Verification, error) {
-	d, err := scanDocument(r.q.QueryRow(ctx, "SELECT "+documentColumns+`
+	d, err := scanDocument(r.querier(ctx).QueryRow(ctx, "SELECT "+documentColumns+`
         FROM course_certificates WHERE certificate_code=$1 AND status IN ('issued','revoked','superseded')
     `, code))
 	if err != nil {
@@ -133,47 +136,51 @@ func (r Repository) verification(ctx context.Context, code string) (Verification
 
 func (r Repository) download(ctx context.Context, user, id uuid.UUID) (certificateBlob, error) {
 	var blob certificateBlob
-	err := r.q.QueryRow(ctx,
+	err := r.querier(ctx).QueryRow(ctx,
 		"SELECT pdf,pdf_bucket,pdf_path,pdf_sha256 FROM course_certificates WHERE user_id=$1 AND id=$2 AND status='issued'", user, id).
 		Scan(&blob.Data, &blob.Bucket, &blob.Path, &blob.Checksum)
 	return blob, err
 }
 
 func (r Repository) retry(ctx context.Context, user, id uuid.UUID) (Document, error) {
-	return scanDocument(r.q.QueryRow(ctx, `
+	return scanDocument(r.querier(ctx).QueryRow(ctx, `
         UPDATE course_certificates SET status='generating'
         WHERE id=$1 AND user_id=$2 AND status='failed' RETURNING `+documentColumns, id, user))
 }
 
 func (r Repository) pending(ctx context.Context) (Document, error) {
-	return scanDocument(r.q.QueryRow(ctx, "SELECT "+documentColumns+`
+	return scanDocument(r.querier(ctx).QueryRow(ctx, "SELECT "+documentColumns+`
         FROM course_certificates WHERE status='generating'
-        ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
+        ORDER BY created_at LIMIT 1
     `))
 }
 
 func (r Repository) complete(ctx context.Context, d Document, blob certificateBlob, issued time.Time) error {
 	var previous *uuid.UUID
-	if err := r.q.QueryRow(ctx, "SELECT supersedes_id FROM course_certificates WHERE id=$1", d.ID).Scan(&previous); err != nil {
+	err := r.querier(ctx).QueryRow(ctx, "SELECT supersedes_id FROM course_certificates WHERE id=$1 AND status='generating' FOR UPDATE", d.ID).Scan(&previous)
+	if err == pgx.ErrNoRows {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	if previous != nil {
-		result, err := r.q.Exec(ctx, "UPDATE course_certificates SET status='superseded' WHERE id=$1 AND status='issued'", *previous)
+		result, err := r.querier(ctx).Exec(ctx, "UPDATE course_certificates SET status='superseded' WHERE id=$1 AND status='issued'", *previous)
 		if err != nil {
 			return err
 		}
 		if result.RowsAffected() != 1 {
-			_, err = r.q.Exec(ctx, "UPDATE course_certificates SET status='revoked' WHERE id=$1", d.ID)
+			_, err = r.querier(ctx).Exec(ctx, "UPDATE course_certificates SET status='revoked' WHERE id=$1", d.ID)
 			return err
 		}
 	}
-	_, err := r.q.Exec(ctx, `
-        UPDATE course_certificates SET status='issued',issued_at=$2,pdf=$3,pdf_sha256=$4,pdf_bucket=$5,pdf_path=$6 WHERE id=$1
+	_, err = r.querier(ctx).Exec(ctx, `
+        UPDATE course_certificates SET status='issued',issued_at=$2,pdf=$3,pdf_sha256=$4,pdf_bucket=$5,pdf_path=$6 WHERE id=$1 AND status='generating'
     `, d.ID, issued, blob.Data, blob.Checksum, blob.Bucket, blob.Path)
 	return err
 }
 
 func (r Repository) fail(ctx context.Context, id uuid.UUID) error {
-	_, err := r.q.Exec(ctx, "UPDATE course_certificates SET status='failed' WHERE id=$1", id)
+	_, err := r.querier(ctx).Exec(ctx, "UPDATE course_certificates SET status='failed' WHERE id=$1 AND status='generating'", id)
 	return err
 }

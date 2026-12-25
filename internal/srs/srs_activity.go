@@ -25,7 +25,10 @@ func RegisterActivityEnrollment(app *fiber.App, tx db.WithTx, auth middleware.Mi
 		if err != nil {
 			return c.Status(400).JSON(utils.ErrorRes{Error: "ID latihan tidak valid."})
 		}
-		user := c.Locals(utils.UserIDKey).(uuid.UUID)
+		user, ok := utils.GetUserID(c)
+		if !ok {
+			return c.Status(401).JSON(utils.ErrorRes{Error: "Pengguna tidak terautentikasi."})
+		}
 		count, err := enrollActivity(c.Context(), tx, user, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return c.Status(403).JSON(utils.ErrorRes{Error: "Latihan belum tersedia untuk SRS."})

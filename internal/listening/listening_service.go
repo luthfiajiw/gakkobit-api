@@ -967,9 +967,7 @@ func (s *service) UpdateSet(ctx context.Context, userID, setID uuid.UUID, in Set
 }
 
 func (s *service) DeleteSet(ctx context.Context, setID uuid.UUID) error {
-	return s.execTx(ctx, func(repo Repository) error {
-		return repo.DeleteSet(ctx, setID)
-	})
+	return s.repo.DeleteSet(ctx, setID)
 }
 
 func (s *service) RenderSetAudio(ctx context.Context, userID, setID uuid.UUID) (RenderAudioData, error) {

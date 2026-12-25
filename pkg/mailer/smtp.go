@@ -1,16 +1,24 @@
 package mailer
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"sort"
 	"strings"
 	"time"
 )
+
+const defaultSMTPTimeout = 30 * time.Second
 
 type SMTPConfig struct {
 	Host     string
@@ -39,14 +47,136 @@ func (m *smtpMailer) SendWithAttachments(ctx context.Context, to string, subject
 	return m.SendWithHeaders(ctx, to, subject, textBody, htmlBody, attachments, nil)
 }
 
-func (m *smtpMailer) SendWithHeaders(ctx context.Context, to string, subject string, textBody string, htmlBody string, attachments []Attachment, headers map[string]string) error {
-	addr := net.JoinHostPort(m.cfg.Host, m.cfg.Port)
-	host := m.cfg.Host
+func sanitizeHeaderValue(value string) string {
+	return strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(value, "\r", ""), "\n", ""))
+}
 
-	var msg strings.Builder
-	msg.WriteString(fmt.Sprintf("From: %s\r\n", m.cfg.From))
-	msg.WriteString(fmt.Sprintf("To: %s\r\n", to))
-	msg.WriteString(fmt.Sprintf("Subject: %s\r\n", subject))
+func sanitizeHeaderParam(value string) string {
+	v := sanitizeHeaderValue(value)
+	return strings.ReplaceAll(strings.ReplaceAll(v, `"`, ""), `\`, "")
+}
+
+func buildMIME(from, to, subject, textBody, htmlBody string, attachments []Attachment, headers map[string]string) ([]byte, error) {
+	cleanFrom := sanitizeHeaderValue(from)
+	cleanTo := sanitizeHeaderValue(to)
+	if cleanFrom == "" || cleanTo == "" {
+		return nil, errors.New("smtp sender and recipient must not be empty")
+	}
+	cleanSubject := mime.QEncoding.Encode("utf-8", sanitizeHeaderValue(subject))
+
+	var bodyBuf bytes.Buffer
+	var rootContentType string
+
+	writeAltParts := func(w *multipart.Writer) error {
+		if textBody != "" {
+			h := make(textproto.MIMEHeader)
+			h.Set("Content-Type", `text/plain; charset="UTF-8"`)
+			h.Set("Content-Transfer-Encoding", "quoted-printable")
+			part, err := w.CreatePart(h)
+			if err != nil {
+				return err
+			}
+			qp := quotedprintable.NewWriter(part)
+			if _, err := qp.Write([]byte(textBody)); err != nil {
+				_ = qp.Close()
+				return err
+			}
+			if err := qp.Close(); err != nil {
+				return err
+			}
+		}
+		if htmlBody != "" {
+			h := make(textproto.MIMEHeader)
+			h.Set("Content-Type", `text/html; charset="UTF-8"`)
+			h.Set("Content-Transfer-Encoding", "quoted-printable")
+			part, err := w.CreatePart(h)
+			if err != nil {
+				return err
+			}
+			qp := quotedprintable.NewWriter(part)
+			if _, err := qp.Write([]byte(htmlBody)); err != nil {
+				_ = qp.Close()
+				return err
+			}
+			if err := qp.Close(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	if len(attachments) > 0 {
+		relWriter := multipart.NewWriter(&bodyBuf)
+		rootContentType = fmt.Sprintf(`multipart/related; boundary="%s"`, relWriter.Boundary())
+
+		var altBuf bytes.Buffer
+		altWriter := multipart.NewWriter(&altBuf)
+		if err := writeAltParts(altWriter); err != nil {
+			return nil, err
+		}
+		if err := altWriter.Close(); err != nil {
+			return nil, err
+		}
+
+		altHeader := make(textproto.MIMEHeader)
+		altHeader.Set("Content-Type", fmt.Sprintf(`multipart/alternative; boundary="%s"`, altWriter.Boundary()))
+		altPart, err := relWriter.CreatePart(altHeader)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := altPart.Write(altBuf.Bytes()); err != nil {
+			return nil, err
+		}
+
+		for _, att := range attachments {
+			ctype := sanitizeHeaderValue(att.ContentType)
+			if ctype == "" {
+				ctype = "application/octet-stream"
+			}
+			filename := sanitizeHeaderParam(att.Filename)
+			contentID := sanitizeHeaderParam(att.ContentID)
+
+			attHeader := make(textproto.MIMEHeader)
+			attHeader.Set("Content-Type", fmt.Sprintf(`%s; name="%s"`, ctype, filename))
+			attHeader.Set("Content-Transfer-Encoding", "base64")
+			if att.Inline && contentID != "" {
+				attHeader.Set("Content-ID", fmt.Sprintf("<%s>", contentID))
+				attHeader.Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, filename))
+			} else {
+				attHeader.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+			}
+
+			attPart, err := relWriter.CreatePart(attHeader)
+			if err != nil {
+				return nil, err
+			}
+			encoded := base64.StdEncoding.EncodeToString(att.Data)
+			for i := 0; i < len(encoded); i += 76 {
+				end := min(i+76, len(encoded))
+				if _, err := attPart.Write([]byte(encoded[i:end] + "\r\n")); err != nil {
+					return nil, err
+				}
+			}
+		}
+
+		if err := relWriter.Close(); err != nil {
+			return nil, err
+		}
+	} else {
+		altWriter := multipart.NewWriter(&bodyBuf)
+		rootContentType = fmt.Sprintf(`multipart/alternative; boundary="%s"`, altWriter.Boundary())
+		if err := writeAltParts(altWriter); err != nil {
+			return nil, err
+		}
+		if err := altWriter.Close(); err != nil {
+			return nil, err
+		}
+	}
+
+	var msg bytes.Buffer
+	fmt.Fprintf(&msg, "From: %s\r\n", cleanFrom)
+	fmt.Fprintf(&msg, "To: %s\r\n", cleanTo)
+	fmt.Fprintf(&msg, "Subject: %s\r\n", cleanSubject)
 	if len(headers) > 0 {
 		keys := make([]string, 0, len(headers))
 		for k := range headers {
@@ -54,97 +184,40 @@ func (m *smtpMailer) SendWithHeaders(ctx context.Context, to string, subject str
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			v := strings.ReplaceAll(strings.ReplaceAll(headers[k], "\r", ""), "\n", "")
-			kClean := strings.ReplaceAll(strings.ReplaceAll(k, "\r", ""), "\n", "")
-			if kClean != "" && v != "" {
-				msg.WriteString(fmt.Sprintf("%s: %s\r\n", kClean, v))
+			kClean := sanitizeHeaderValue(k)
+			vClean := sanitizeHeaderValue(headers[k])
+			if kClean != "" && vClean != "" {
+				fmt.Fprintf(&msg, "%s: %s\r\n", kClean, vClean)
 			}
 		}
 	}
 	msg.WriteString("MIME-Version: 1.0\r\n")
+	fmt.Fprintf(&msg, "Content-Type: %s\r\n\r\n", rootContentType)
+	msg.Write(bodyBuf.Bytes())
+	return msg.Bytes(), nil
+}
 
-	if len(attachments) > 0 {
-		relatedBoundary := fmt.Sprintf("boundary_rel_%d", time.Now().UnixNano())
-		altBoundary := fmt.Sprintf("boundary_alt_%d", time.Now().UnixNano())
-
-		msg.WriteString(fmt.Sprintf("Content-Type: multipart/related; boundary=\"%s\"\r\n\r\n", relatedBoundary))
-
-		// Start multipart/alternative part
-		msg.WriteString(fmt.Sprintf("--%s\r\n", relatedBoundary))
-		msg.WriteString(fmt.Sprintf("Content-Type: multipart/alternative; boundary=\"%s\"\r\n\r\n", altBoundary))
-
-		if textBody != "" {
-			msg.WriteString(fmt.Sprintf("--%s\r\n", altBoundary))
-			msg.WriteString("Content-Type: text/plain; charset=\"UTF-8\"\r\n")
-			msg.WriteString("Content-Transfer-Encoding: 7bit\r\n\r\n")
-			msg.WriteString(textBody)
-			msg.WriteString("\r\n\r\n")
-		}
-
-		if htmlBody != "" {
-			msg.WriteString(fmt.Sprintf("--%s\r\n", altBoundary))
-			msg.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
-			msg.WriteString("Content-Transfer-Encoding: 7bit\r\n\r\n")
-			msg.WriteString(htmlBody)
-			msg.WriteString("\r\n\r\n")
-		}
-
-		msg.WriteString(fmt.Sprintf("--%s--\r\n\r\n", altBoundary))
-
-		// Inline attachments
-		for _, att := range attachments {
-			msg.WriteString(fmt.Sprintf("--%s\r\n", relatedBoundary))
-			msg.WriteString(fmt.Sprintf("Content-Type: %s; name=\"%s\"\r\n", att.ContentType, att.Filename))
-			msg.WriteString("Content-Transfer-Encoding: base64\r\n")
-			if att.Inline && att.ContentID != "" {
-				msg.WriteString(fmt.Sprintf("Content-ID: <%s>\r\n", att.ContentID))
-				msg.WriteString(fmt.Sprintf("Content-Disposition: inline; filename=\"%s\"\r\n\r\n", att.Filename))
-			} else {
-				msg.WriteString(fmt.Sprintf("Content-Disposition: attachment; filename=\"%s\"\r\n\r\n", att.Filename))
-			}
-
-			encoded := base64.StdEncoding.EncodeToString(att.Data)
-			for i := 0; i < len(encoded); i += 76 {
-				end := i + 76
-				if end > len(encoded) {
-					end = len(encoded)
-				}
-				msg.WriteString(encoded[i:end])
-				msg.WriteString("\r\n")
-			}
-			msg.WriteString("\r\n")
-		}
-
-		msg.WriteString(fmt.Sprintf("--%s--\r\n", relatedBoundary))
-	} else {
-		boundary := fmt.Sprintf("boundary_%d", time.Now().UnixNano())
-		msg.WriteString(fmt.Sprintf("Content-Type: multipart/alternative; boundary=\"%s\"\r\n\r\n", boundary))
-
-		if textBody != "" {
-			msg.WriteString(fmt.Sprintf("--%s\r\n", boundary))
-			msg.WriteString("Content-Type: text/plain; charset=\"UTF-8\"\r\n")
-			msg.WriteString("Content-Transfer-Encoding: 7bit\r\n\r\n")
-			msg.WriteString(textBody)
-			msg.WriteString("\r\n\r\n")
-		}
-
-		if htmlBody != "" {
-			msg.WriteString(fmt.Sprintf("--%s\r\n", boundary))
-			msg.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
-			msg.WriteString("Content-Transfer-Encoding: 7bit\r\n\r\n")
-			msg.WriteString(htmlBody)
-			msg.WriteString("\r\n\r\n")
-		}
-
-		msg.WriteString(fmt.Sprintf("--%s--\r\n", boundary))
+func (m *smtpMailer) SendWithHeaders(ctx context.Context, to string, subject string, textBody string, htmlBody string, attachments []Attachment, headers map[string]string) error {
+	cleanFrom := sanitizeHeaderValue(m.cfg.From)
+	cleanTo := sanitizeHeaderValue(to)
+	payload, err := buildMIME(cleanFrom, cleanTo, subject, textBody, htmlBody, attachments, headers)
+	if err != nil {
+		return err
 	}
 
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
-	var conn net.Conn
-	var err error
+	addr := net.JoinHostPort(m.cfg.Host, m.cfg.Port)
+	host := m.cfg.Host
 
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	tlsConfig := &tls.Config{
+		ServerName: host,
+		MinVersion: tls.VersionTLS12,
+	}
+
+	var conn net.Conn
 	if m.cfg.Port == "465" {
-		conn, err = tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{ServerName: host})
+		tlsDialer := &tls.Dialer{NetDialer: dialer, Config: tlsConfig}
+		conn, err = tlsDialer.DialContext(ctx, "tcp", addr)
 	} else {
 		conn, err = dialer.DialContext(ctx, "tcp", addr)
 	}
@@ -152,6 +225,17 @@ func (m *smtpMailer) SendWithHeaders(ctx context.Context, to string, subject str
 		return fmt.Errorf("failed to dial smtp server: %w", err)
 	}
 	defer conn.Close()
+
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(defaultSMTPTimeout)
+	}
+	_ = conn.SetDeadline(deadline)
+
+	stopCancel := context.AfterFunc(ctx, func() {
+		_ = conn.SetDeadline(time.Now())
+	})
+	defer stopCancel()
 
 	client, err := smtp.NewClient(conn, host)
 	if err != nil {
@@ -161,7 +245,6 @@ func (m *smtpMailer) SendWithHeaders(ctx context.Context, to string, subject str
 
 	if m.cfg.Port != "465" {
 		if ok, _ := client.Extension("STARTTLS"); ok {
-			tlsConfig := &tls.Config{ServerName: host}
 			if err := client.StartTLS(tlsConfig); err != nil {
 				return fmt.Errorf("failed to start tls: %w", err)
 			}
@@ -175,10 +258,10 @@ func (m *smtpMailer) SendWithHeaders(ctx context.Context, to string, subject str
 		}
 	}
 
-	if err := client.Mail(m.cfg.From); err != nil {
+	if err := client.Mail(cleanFrom); err != nil {
 		return fmt.Errorf("smtp MAIL FROM failed: %w", err)
 	}
-	if err := client.Rcpt(to); err != nil {
+	if err := client.Rcpt(cleanTo); err != nil {
 		return fmt.Errorf("smtp RCPT TO failed: %w", err)
 	}
 
@@ -187,7 +270,7 @@ func (m *smtpMailer) SendWithHeaders(ctx context.Context, to string, subject str
 		return fmt.Errorf("smtp DATA failed: %w", err)
 	}
 
-	if _, err := w.Write([]byte(msg.String())); err != nil {
+	if _, err := w.Write(payload); err != nil {
 		_ = w.Close()
 		return fmt.Errorf("smtp write body failed: %w", err)
 	}

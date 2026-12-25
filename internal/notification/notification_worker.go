@@ -12,7 +12,9 @@ func (s *service) RunWorker(ctx context.Context) {
 	}
 
 	run := func() {
-		if _, err := s.ProcessDueReminders(ctx, s.now()); err != nil && ctx.Err() == nil {
+		tickCtx, cancel := context.WithTimeout(ctx, 4*time.Minute)
+		defer cancel()
+		if _, err := s.ProcessDueReminders(tickCtx, s.now()); err != nil && ctx.Err() == nil {
 			slog.Error("email reminder worker tick failed", "error", err)
 		}
 	}

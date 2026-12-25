@@ -4,6 +4,16 @@ import "time"
 
 var tiers = [8]string{"Bronze", "Silver", "Gold", "Emerald", "Sapphire", "Amethyst", "Diamond", "Shogun"}
 
+func tierName(tier int) string {
+	if tier < 1 {
+		return tiers[0]
+	}
+	if tier > len(tiers) {
+		return tiers[len(tiers)-1]
+	}
+	return tiers[tier-1]
+}
+
 type Entry struct {
 	Rank          int     `json:"rank"`
 	DisplayName   string  `json:"display_name"`

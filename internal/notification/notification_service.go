@@ -59,7 +59,7 @@ func (s *service) ProcessDueReminders(ctx context.Context, now time.Time) (int, 
 		return 0, nil
 	}
 	defer func() {
-		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		release(unlockCtx)
 	}()

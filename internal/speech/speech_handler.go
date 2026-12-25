@@ -3,11 +3,7 @@ package speech
 import (
 	"context"
 	"errors"
-	"io"
-	"net"
 	"net/http"
-	"regexp"
-	"strings"
 	"sync"
 	"time"
 
@@ -24,22 +20,6 @@ type lessonReader interface {
 	GetLessonDetail(context.Context, uuid.UUID) (*model.LessonDetail, error)
 }
 
-type TokenExchanger interface {
-	ExchangeToken(ctx context.Context) (TokenData, error)
-}
-
-var (
-	ErrNotConfigured   = errors.New("fitur suara belum dikonfigurasi")
-	ErrUpstreamTimeout = errors.New("layanan suara terlalu lama merespons")
-	ErrUpstreamFailure = errors.New("layanan suara gagal membuat token")
-)
-
-type TokenData struct {
-	Token     string    `json:"token"`
-	Region    string    `json:"region"`
-	ExpiresAt time.Time `json:"expires_at"`
-}
-
 type TokenResponse struct {
 	Success bool      `json:"success"`
 	Message string    `json:"message"`
@@ -52,8 +32,7 @@ type requestWindow struct {
 }
 
 type Handler struct {
-	key        string
-	region     string
+	service    *Service
 	lessons    lessonReader
 	middleware middleware.Middleware
 	client     *http.Client
@@ -63,23 +42,30 @@ type Handler struct {
 	nextPrune  time.Time
 }
 
-var regionPattern = regexp.MustCompile(`^[a-z][a-z0-9]{1,40}$`)
-
 func NewHandler(cfg *config.Config, lessons lessonReader, auth middleware.Middleware) *Handler {
-	return &Handler{
-		key: strings.TrimSpace(cfg.AzureSpeechKey), region: strings.TrimSpace(cfg.AzureSpeechRegion),
-		lessons: lessons, middleware: auth, now: time.Now,
-		client: &http.Client{
-			Timeout:       10 * time.Second,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
-		windows: make(map[uuid.UUID]requestWindow),
+	return NewHandlerWithService(NewService(cfg), lessons, auth)
+}
+
+func NewHandlerWithService(service *Service, lessons lessonReader, auth middleware.Middleware) *Handler {
+	h := &Handler{
+		service:    service,
+		lessons:    lessons,
+		middleware: auth,
+		client:     service.client,
+		now:        time.Now,
+		windows:    make(map[uuid.UUID]requestWindow),
 	}
+	service.now = func() time.Time { return h.now() }
+	return h
 }
 
 func (h *Handler) RegisterRoutes(app *fiber.App) {
 	app.Post("/api/v1/lessons/:lessonId/speech-token", h.middleware.AuthMiddleware(), h.issueToken)
 	app.Post("/api/v1/speech/token", h.middleware.AuthMiddleware(), h.issueGenericToken)
+}
+
+func (h *Handler) ExchangeToken(ctx context.Context) (TokenData, error) {
+	return h.service.ExchangeToken(ctx)
 }
 
 func (h *Handler) allow(userID uuid.UUID, now time.Time) bool {
@@ -124,7 +110,7 @@ func failSpeech(c fiber.Ctx, status int, message string) error {
 // @Router /speech/token [post]
 func (h *Handler) issueGenericToken(c fiber.Ctx) error {
 	c.Set("Cache-Control", "no-store")
-	userID, ok := c.Locals(utils.UserIDKey).(uuid.UUID)
+	userID, ok := utils.GetUserID(c)
 	if !ok {
 		return failSpeech(c, 401, "user tidak terautentikasi")
 	}
@@ -154,11 +140,11 @@ func (h *Handler) issueGenericToken(c fiber.Ctx) error {
 // @Router /lessons/{lessonId}/speech-token [post]
 func (h *Handler) issueToken(c fiber.Ctx) error {
 	c.Set("Cache-Control", "no-store")
-	userID, ok := c.Locals(utils.UserIDKey).(uuid.UUID)
+	userID, ok := utils.GetUserID(c)
 	if !ok {
 		return failSpeech(c, 401, "user tidak terautentikasi")
 	}
-	lessonID, err := uuid.Parse(c.Params("lessonId"))
+	lessonID, err := utils.ParseUUIDParam(c, "lessonId")
 	if err != nil {
 		return failSpeech(c, 400, "lessonId tidak valid")
 	}
@@ -175,56 +161,8 @@ func (h *Handler) issueToken(c fiber.Ctx) error {
 	return h.exchangeSpeechToken(c)
 }
 
-// ExchangeToken exchanges the configured Azure Speech subscription key for a short-lived
-// STS authorization token (9-minute conservative client lifetime). It never leaks secrets
-// or upstream response bodies and never follows HTTP redirects.
-func (h *Handler) ExchangeToken(ctx context.Context) (TokenData, error) {
-	if h.key == "" || !regionPattern.MatchString(h.region) {
-		return TokenData{}, ErrNotConfigured
-	}
-	// Start the conservative lifetime before exchanging the key, not after network latency.
-	issuedAt := h.now()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		"https://"+h.region+".api.cognitive.microsoft.com/sts/v1.0/issueToken", nil)
-	if err != nil {
-		return TokenData{}, ErrNotConfigured
-	}
-	req.Header.Set("Ocp-Apim-Subscription-Key", h.key)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	res, err := h.client.Do(req)
-	if err != nil {
-		var timeout net.Error
-		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &timeout) && timeout.Timeout() {
-			return TokenData{}, ErrUpstreamTimeout
-		}
-		return TokenData{}, ErrUpstreamFailure
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return TokenData{}, ErrUpstreamFailure
-	}
-	const maxTokenSize = 16 * 1024
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxTokenSize+1))
-	if err != nil {
-		var timeout net.Error
-		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &timeout) && timeout.Timeout() {
-			return TokenData{}, ErrUpstreamTimeout
-		}
-		return TokenData{}, ErrUpstreamFailure
-	}
-	token := strings.TrimSpace(string(body))
-	if len(body) > maxTokenSize || token == "" || strings.ContainsAny(token, "\r\n") {
-		return TokenData{}, ErrUpstreamFailure
-	}
-	return TokenData{
-		Token:     token,
-		Region:    h.region,
-		ExpiresAt: issuedAt.Add(9 * time.Minute),
-	}, nil
-}
-
 func (h *Handler) exchangeSpeechToken(c fiber.Ctx) error {
-	data, err := h.ExchangeToken(c.Context())
+	data, err := h.service.ExchangeToken(c.Context())
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrNotConfigured):
